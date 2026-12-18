@@ -1,0 +1,145 @@
+name: Hub production certification and Pages
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SOURCE: 5db05b625fb1d51a208d254162132f91b954319b
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {module: inventory, browser: ""}
+          - {module: order, browser: ""}
+          - {module: prep, browser: chromium}
+          - {module: prep, browser: firefox}
+          - {module: prep, browser: webkit}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-operations-suite-test
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}
+      - run: bash scripts/reference.sh ${{ matrix.module }} "${{ matrix.browser }}"
+  mapped:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {module: inventory, browser: ""}
+          - {module: order, browser: ""}
+          - {module: prep, browser: chromium}
+          - {module: prep, browser: firefox}
+          - {module: prep, browser: webkit}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-operations-suite-test
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}
+      - run: bash scripts/mapped.sh ${{ matrix.module }} "${{ matrix.browser }}"
+  production:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-operations-suite-test
+          ref: ${{ env.SOURCE }}
+          path: certified
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - working-directory: certified
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps ${{ matrix.browser }}
+          node integration/build.mjs && node scripts/fixtures.mjs
+          if [ "${{ matrix.browser }}" = chromium ]; then
+            set -o pipefail
+            node --test --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs | tee suite-node.log
+            grep -Fx '# pass 188' suite-node.log
+            grep -Fx '# fail 0' suite-node.log
+            grep -Fx '# skipped 0' suite-node.log
+          fi
+          npm run test:browser -- --project=${{ matrix.browser }}
+          node scripts/check-count.mjs browser-results.json 65
+          GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+      - run: |
+          node promote.mjs certified/_site site "$GITHUB_SHA"
+          cp smoke.mjs certified/production-smoke.mjs
+          node certified/production-smoke.mjs site ${{ matrix.browser }}
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && matrix.browser == 'chromium' && github.repository == 'SwitchStyles/fg-operations-suite' && github.ref == 'refs/heads/main'
+        with:
+          path: site
+          name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
+  certify:
+    name: Hub Production gate
+    if: always()
+    needs: [reference, mapped, production]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          REF: ${{ needs.reference.result }}
+          MAP: ${{ needs.mapped.result }}
+          PROD: ${{ needs.production.result }}
+        run: test "$REF" = success && test "$MAP" = success && test "$PROD" = success
+  deploy:
+    if: github.event_name != 'pull_request' && github.repository == 'SwitchStyles/fg-operations-suite' && github.ref == 'refs/heads/main'
+    needs: [certify]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: hub-production-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifact
+      - run: mkdir -p site && tar -xf artifact/artifact.tar -C site
+      - uses: actions/deploy-pages@v4
+        id: publish
+        with:
+          artifact_name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: node verify.mjs site
