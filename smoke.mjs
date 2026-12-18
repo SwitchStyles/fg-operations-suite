@@ -27,7 +27,7 @@ try {
  assert.equal(await p.locator('[data-module]').count(),3);
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
  const response=await p.request.get(base+'version.json');assert.equal((await response.json()).environment,'PRODUCTION');
- for(const [tab,heading] of [['Inventory',/Inventory Calculator/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
+ for(const [tab,heading] of [['Inventory',/^FIVE GUYS$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
    await p.waitForFunction(()=>window.suiteModuleReady===true);

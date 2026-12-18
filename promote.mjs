@@ -45,6 +45,7 @@ edit('prep/app.mjs','Only Prep TEST data will change.','Only Prep data in this H
 edit('prep/app.mjs','Isolated Prep TEST storage ready','Isolated Hub Prep storage ready');
 edit('prep/app.mjs','New Suite TEST update ready','New Hub update ready');
 edit('prep/app.mjs',' · Suite TEST',' · Operations Hub');
+edit('prep/app.mjs',"esc(build.sourceCommit??'development')","esc(build.modules?.prep?.commit??'development')");
 const reg=JSON.parse(fs.readFileSync(path.join(input,'application-registry.json')));
 reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('application-registry.json',JSON.stringify(reg,null,2));
 delete v.modules.compatibility;
