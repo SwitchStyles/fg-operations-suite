@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 const folder=path.resolve(process.argv[2]),engine=process.argv[3];
 const types={'.html':'text/html','.mjs':'application/javascript','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 const scope='/fg-operations-suite/';
+let serverOffline=false;
 const server=http.createServer(async(req,res)=>{
+ if(serverOffline)return res.writeHead(503).end('Simulated server outage');
  const p=new URL(req.url,'http://127.0.0.1').pathname;
  if(!p.startsWith(scope))return res.writeHead(404).end();
  const name=p.slice(scope.length)+(p.endsWith('/')?'index.html':'');
@@ -42,8 +44,9 @@ try {
    await p.getByRole('link',{name:'Operations Hub',exact:true}).click();
  }
  assert.equal((await p.request.get(base+'fixtures/prep.json')).status(),404);
- await c.setOffline(true);
- await p.reload();
+ serverOffline=true;
+ assert.equal((await p.request.get(base+'version.json')).status(),503);
+ await p.reload({waitUntil:'domcontentloaded'});
  for(const tab of ['Inventory','Order','Prep']){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.waitForFunction(()=>window.suiteModuleReady===true);

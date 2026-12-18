@@ -95,11 +95,6 @@ jobs:
           node promote.mjs certified/_site site "$GITHUB_SHA"
           cp smoke.mjs certified/production-smoke.mjs
           node certified/production-smoke.mjs site ${{ matrix.browser }}
-      - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request' && matrix.browser == 'chromium' && github.repository == 'SwitchStyles/fg-operations-suite' && github.ref == 'refs/heads/main'
-        with:
-          path: site
-          name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
   certify:
     name: Hub Production gate
     if: always()
@@ -133,11 +128,31 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
+          repository: SwitchStyles/fg-operations-suite-test
+          ref: ${{ env.SOURCE }}
+          path: certified
+          persist-credentials: false
+      - working-directory: certified
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+      - run: node promote.mjs certified/_site site "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
           name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifact
-      - run: mkdir -p site && tar -xf artifact/artifact.tar -C site
+      - name: Confirm attempt-specific artifact is visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for n in $(seq 1 20); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$ARTIFACT_NAME"; then exit 0; fi
+            sleep 4
+          done
+          exit 1
       - uses: actions/deploy-pages@v4
         id: publish
         with:
