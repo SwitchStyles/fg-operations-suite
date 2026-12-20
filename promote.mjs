@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const source='5db05b625fb1d51a208d254162132f91b954319b';
+const source='cbdaa5f2cd77a00e8e5043a6224460733ff0d290';
+const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
 const [input,output,commit]=process.argv.slice(2);
 const hash=b=>createHash('sha256').update(b).digest('hex');
 assert.match(commit??'',/^[a-f0-9]{40}$/);assert.ok(input&&output&&path.resolve(input)!==path.resolve(output));
@@ -11,8 +12,9 @@ assert.equal(manifest.commit,source);
 for(const [f,h] of Object.entries(manifest.files))assert.equal(hash(fs.readFileSync(path.join(input,f))),h,f);
 const v=JSON.parse(fs.readFileSync(path.join(input,'version.json')));
 assert.equal(v.environment,'TEST');assert.equal(v.commit,source);
-for(const [n,x,sha] of [['inventory','2.0.0','7821dedb14a9'],['order','2.0.0','e5556cc4155c'],['prep','1.2.0','7b1a54d331f4']]){
- assert.equal(v.modules[n].version,x);assert.ok(v.modules[n].commit.startsWith(sha));
+assert.equal(v.suiteVersion,'1.0.1');
+for(const [n,pin] of Object.entries(pins)){
+ assert.equal(v.modules[n].version,pin.version);assert.equal(v.modules[n].commit,pin.commit);assert.deepEqual(v.modules[n].files,pin.files);
 }
 fs.rmSync(output,{recursive:true,force:true});fs.mkdirSync(output,{recursive:true});
 const read = f=>fs.readFileSync(path.join(output,f),'utf8');
@@ -32,7 +34,7 @@ for(const f of Object.keys(manifest.files).filter(f=>!blocked(f))){
 }
 let html=read('index.html').replace(/<article data-module="compatibility"[^]*?<\/article>/,'');
 write('index.html',html);
-edit('index.html','v1.0.0 TEST · Feasibility','v1.0.0 · Production');
+edit('index.html','v1.0.1 TEST · Revision 1','v1.0.1 · Production');
 edit('index.html','Use synthetic data only. Your standalone calculator apps are unchanged.','Inventory, Order and Prep in one app. Data stays on this device.');
 edit('index.html','Synthetic backup migration','Bring over your data');
 write('migration/index.html',`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bring over your data | Operations Hub</title><link rel="manifest" href="../manifest.json"><link rel="stylesheet" href="../styles.css"><main><a class="secondary" href="../">Operations Hub</a><h1>Bring over your data</h1><p>The Hub starts empty by design. Keep your existing Home Screen apps installed and save backups privately in Files. Never upload store backups to GitHub.</p><ol><li>Open each original Home Screen app and use its own backup export.</li><li>Open the matching calculator in the production Hub and use its built-in restore. Restore replaces the selected calculator's data in this Hub. Export any new Hub data first.</li><li>Verify a recorded count, order or prep entry before relying on the Hub. Morning Prep and Afternoon Prep use separate backups; restore each in its matching mode.</li></ol><p>The TEST Hub is separate. Do not move practice data into production.</p></main></html>`);
@@ -45,7 +47,7 @@ edit('prep/app.mjs','Only Prep TEST data will change.','Only Prep data in this H
 edit('prep/app.mjs','Isolated Prep TEST storage ready','Isolated Hub Prep storage ready');
 edit('prep/app.mjs','New Suite TEST update ready','New Hub update ready');
 edit('prep/app.mjs',' · Suite TEST',' · Operations Hub');
-edit('prep/app.mjs',"esc(build.sourceCommit??'development')","esc(build.modules?.prep?.commit??'development')");
+assert.ok(read('prep/app.mjs').includes("esc(build.sourceCommit??'development')"));
 const reg=JSON.parse(fs.readFileSync(path.join(input,'application-registry.json')));
 reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('application-registry.json',JSON.stringify(reg,null,2));
 delete v.modules.compatibility;
