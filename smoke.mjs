@@ -28,11 +28,27 @@ try {
  assert.match(await p.title(),/^Operations Hub$/);
  assert.equal(await p.locator('[data-module]').count(),3);
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');assert.equal((await response.json()).environment,'PRODUCTION');
- for(const [tab,heading] of [['Inventory',/^FIVE GUYS$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.1');
+ for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
    await p.waitForFunction(()=>window.suiteModuleReady===true);
+   const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
+   assert.equal(await meta.textContent(),'v'+v.modules[id].version);
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.2.1':'2.0.1');
+   await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
+   const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
+   assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
+   for(const width of [320,375,390,430,844]){
+    await p.setViewportSize({width,height:844});const r=await icon.boundingBox();assert.equal(r.width,44);assert.equal(r.height,44);const title=await p.locator(tab==='Prep'?'.brand h1':'.brand-name').boundingBox(),toggle=await p.locator('#themeToggle').boundingBox();assert.ok(r.x+r.width<=title.x+1&&title.x+title.width<=toggle.x+1&&toggle.x+toggle.width<=width+1);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   }
+   await p.setViewportSize({width:390,height:844});
+   await p.locator('#themeToggle').click();await p.evaluate(()=>window.suiteStorage.flush());
+   const appearance=await p.locator('#themeToggle').getAttribute('aria-label');
+   await p.reload();await p.waitForFunction(()=>window.suiteModuleReady===true);
+   assert.equal(await p.locator('#themeToggle').getAttribute('aria-label'),appearance);
+   try{await c.setOffline(true);await p.waitForFunction(()=>document.getElementById('network').textContent==='Offline')}finally{await c.setOffline(false)}
    if(tab==='Prep'){
      await p.getByRole('button',{name:/Switch to afternoon prep/i}).click();
      await p.getByText(/Manager field trial: verify quantities/i).first().waitFor();
@@ -50,6 +66,7 @@ try {
  for(const tab of ['Inventory','Order','Prep']){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.waitForFunction(()=>window.suiteModuleReady===true);
+   await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    await p.getByRole('link',{name:'Operations Hub',exact:true}).click();
  }
  console.log(engine+': production routing, isolated installation, morning/afternoon mode persistence and three-module offline handoff passed');

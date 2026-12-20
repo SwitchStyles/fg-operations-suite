@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 5db05b625fb1d51a208d254162132f91b954319b
+  SOURCE: cbdaa5f2cd77a00e8e5043a6224460733ff0d290
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -112,8 +112,28 @@ jobs:
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 65
-          GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+          node scripts/check-count.mjs browser-results.json 82
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/five-guys-inventory
+          ref: 9eda087072348dae97cc00c0d18956faf7ea7ab7
+          path: pins/inventory
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/five-guys-order
+          ref: c6dd9b06c374113debd1084ca8738f0c81c10548
+          path: pins/order
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-prep
+          ref: 6ec28b2aba0c4988dfe74c0c336ffae7ed36faf7
+          path: pins/prep
+          persist-credentials: false
+      - run: node reconcile.mjs certified pins
+      - working-directory: certified
+        run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
       - run: |
           node promote.mjs certified/_site site "$GITHUB_SHA"
           cp smoke.mjs certified/production-smoke.mjs
@@ -160,7 +180,27 @@ jobs:
       - working-directory: certified
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE"
-          GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/five-guys-inventory
+          ref: 9eda087072348dae97cc00c0d18956faf7ea7ab7
+          path: pins/inventory
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/five-guys-order
+          ref: c6dd9b06c374113debd1084ca8738f0c81c10548
+          path: pins/order
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-prep
+          ref: 6ec28b2aba0c4988dfe74c0c336ffae7ed36faf7
+          path: pins/prep
+          persist-credentials: false
+      - run: node reconcile.mjs certified pins
+      - working-directory: certified
+        run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
       - run: node promote.mjs certified/_site site "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
