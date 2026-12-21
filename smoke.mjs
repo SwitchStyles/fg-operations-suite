@@ -4,6 +4,11 @@ import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {expect} from '@playwright/test';
+const pin=path.resolve(process.argv[4]);
+const {forecast}=await import(pathToFileURL(path.join(pin,'scripts/fixtures.mjs')));
+const {csv}=await import(pathToFileURL(path.join(pin,'tests/afternoon-fixtures.mjs')));
 const folder=path.resolve(process.argv[2]),engine=process.argv[3];
 const types={'.html':'text/html','.mjs':'application/javascript','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 const scope='/fg-operations-suite/';
@@ -64,7 +69,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.2');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.3');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -74,7 +79,7 @@ try {
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
-   assert.equal(v.modules[id].version,tab==='Prep'?'1.2.1':'2.0.1');
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.2.2':'2.0.1');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
    assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
@@ -90,8 +95,24 @@ try {
    assert.equal(await p.locator('#themeToggle').getAttribute('aria-label'),appearance);
    try{await c.setOffline(true);await p.waitForFunction(()=>document.getElementById('network').textContent==='Offline')}finally{await c.setOffline(false)}
    if(tab==='Prep'){
+     const closed='2030-01-11',store='SIMULATED STORE ALPHA';
+     const missing=text=>text.split(/\r?\n/).filter(l=>!l.startsWith('"'+closed+'"')).join('\r\n');
+     const bottom=n=>p.locator('#bottomNav').getByRole('button',{name:n,exact:true}).click();
+     const wait=s=>expect(p.locator('#status')).toHaveText(s);
+     await bottom('Import');await p.locator('#forecast-file').setInputFiles({name:'synthetic-holiday.csv',mimeType:'text/csv',buffer:Buffer.from(missing(forecast('2030-01-07',0,store)))});
+     await expect(p.locator('#preview')).toContainText('66 ingredient records');await expect(p.locator('#preview')).toContainText('CLOSED (no rows)');
+     await p.locator('#select-all').click();await p.locator('#apply-import').click();await wait('Selected dates saved');
+     await p.locator('[data-date="'+closed+'"]').click();await wait('Date saved');
+     await expect(p.locator('#app')).toContainText('CLOSED — no prep required');await expect(p.locator('#carry-form, #finish')).toHaveCount(0);
+     await p.locator('#daily-print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
+     await bottom('Week');await expect(p.locator('thead')).toContainText('CLOSED');await p.locator('#print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
+     await bottom('Daily');await p.locator('[data-date="2030-01-12"]').click();await wait('Date saved');await expect(p.locator('#carry-beef')).toBeEnabled();
      await p.getByRole('button',{name:/Switch to afternoon prep/i}).click();
      await p.getByText(/Manager field trial: verify quantities/i).first().waitFor();
+     await bottom('Import');await p.locator('#af-files').setInputFiles({name:'synthetic-split-holiday.csv',mimeType:'text/csv',buffer:Buffer.from(missing(csv({store})))});
+     await expect(p.locator('#af-preview')).toContainText('CLOSED');await p.locator('#af-apply').click();await wait('Reviewed forecast imported');
+     await p.locator('#af-date').fill(closed);await wait('Draft date saved');await expect(p.locator('#app')).toContainText('CLOSED — no prep required');await expect(p.locator('#af-snapshot')).toHaveCount(0);
+     await p.locator('#af-daily-report').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
      await p.reload();
      await p.getByRole('button',{name:/Switch to morning prep/i}).waitFor();
      await p.getByRole('button',{name:/Switch to morning prep/i}).click();

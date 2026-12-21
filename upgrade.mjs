@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 const [oldArg,newArg,fixturesArg,engine]=process.argv.slice(2);
 const prior=path.resolve(oldArg),candidate=path.resolve(newArg),fixtures=path.resolve(fixturesArg);
 const {csv}=await import(pathToFileURL(path.resolve(fixtures,'../../upstream/prep/tests/afternoon-fixtures.mjs')).href);
-const previousCommit='2b2f6dc913a851363e2fca8818c8cb917a380f7e';
+const previousCommit='75c58f6a229fda483414b996fbb2266c41c15f33';
 async function verified(dir){
  const m=JSON.parse(await fs.readFile(dir+'/asset-manifest.json','utf8'));
  for(const [f,h] of Object.entries(m.files))assert.equal(createHash('sha256').update(await fs.readFile(path.join(dir,f))).digest('hex'),h,f);
@@ -20,8 +20,9 @@ async function verified(dir){
  assert.equal(v.commit,m.commit);assert.equal(v.environment,'PRODUCTION');return v;
 }
 const old=await verified(prior),next=await verified(candidate);
-assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.1');assert.equal(next.suiteVersion,'1.0.2');
-for(const mod of ['inventory','order','prep'])assert.equal(old.modules[mod].commit,next.modules[mod].commit);
+assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.2');assert.equal(next.suiteVersion,'1.0.3');
+for(const mod of ['inventory','order'])assert.deepEqual(old.modules[mod],next.modules[mod]);
+assert.equal(old.modules.prep.version,'1.2.1');assert.equal(next.modules.prep.version,'1.2.2');assert.notEqual(old.modules.prep.commit,next.modules.prep.commit);for(const k of ['storageSchema','backupSchema'])assert.equal(old.modules.prep[k],next.modules.prep[k]);
 assert.deepEqual(JSON.parse(await fs.readFile(prior+'/manifest.json','utf8')),JSON.parse(await fs.readFile(candidate+'/manifest.json','utf8')));
 const scope='/fg-operations-suite/';
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
@@ -124,5 +125,5 @@ try{
  await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventory);
  await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
  await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
- console.log(engine+': actual v1.0.1 → v1.0.2 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
+ console.log(engine+': actual v1.0.2 → v1.0.3 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
