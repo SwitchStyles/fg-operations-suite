@@ -99,7 +99,7 @@ jobs:
           node integration/build.mjs && node scripts/fixtures.mjs
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
-            node --test --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
+            node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
             grep -Fx '# tests 196' suite-node.log
             grep -Fx '# pass 196' suite-node.log
             grep -Fx '# fail 0' suite-node.log
