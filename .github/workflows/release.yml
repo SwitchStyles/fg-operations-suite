@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: cbdaa5f2cd77a00e8e5043a6224460733ff0d290
+  SOURCE: 40ad76f46483fe2d31cd321c11397ccf951e2bcb
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -62,17 +62,7 @@ jobs:
       - working-directory: certified
         run: npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}
       - working-directory: certified
-        if: matrix.module != 'prep' || matrix.browser != 'firefox'
         run: bash scripts/mapped.sh ${{ matrix.module }} "${{ matrix.browser }}"
-      - working-directory: certified
-        if: matrix.module == 'prep' && matrix.browser == 'firefox'
-        run: |
-          node scripts/map-prep.mjs
-          node ../stabilize-prep-scroll.mjs
-          node scripts/fixtures.mjs
-          cd .integrated/prep
-          npx playwright test --project=firefox --trace retain-on-failure
-          node ../../scripts/check-count.mjs test-results/browser.json 127
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
@@ -81,6 +71,9 @@ jobs:
           path: certified/.integrated/${{ matrix.module }}/test-results/
   production:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -106,13 +99,14 @@ jobs:
           node integration/build.mjs && node scripts/fixtures.mjs
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
-            node --test --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs | tee suite-node.log
-            grep -Fx '# pass 188' suite-node.log
+            node --test --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
+            grep -Fx '# tests 196' suite-node.log
+            grep -Fx '# pass 196' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 82
+          node scripts/check-count.mjs browser-results.json 108
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
@@ -134,10 +128,20 @@ jobs:
       - run: node reconcile.mjs certified pins
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50686337124
+          name: hub-production-50686337124-2
+          path: previous-artifact
       - run: |
+          mkdir previous-site
+          tar -xf previous-artifact/artifact.tar -C previous-site
           node promote.mjs certified/_site site "$GITHUB_SHA"
           cp smoke.mjs certified/production-smoke.mjs
+          cp upgrade.mjs certified/production-upgrade.mjs
           node certified/production-smoke.mjs site ${{ matrix.browser }}
+          node certified/production-upgrade.mjs previous-site site certified/public/fixtures ${{ matrix.browser }}
   certify:
     name: Hub Production gate
     if: always()

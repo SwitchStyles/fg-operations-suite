@@ -27,12 +27,51 @@ try {
  await p.goto(base);await p.getByText('Offline assets ready',{exact:true}).waitFor({timeout:30000});
  assert.match(await p.title(),/^Operations Hub$/);
  assert.equal(await p.locator('[data-module]').count(),3);
+ const navNames=['Operations Hub','Inventory','Order','Prep'];
+ async function checkNav(active){
+   const nav=p.locator('.suite-nav');
+   assert.deepEqual(await nav.locator('a').allTextContents(),navNames);
+   assert.equal(await nav.locator('a img').count(),4);
+   assert.equal(await nav.locator('[aria-current=page]').count(),active?1:0);
+   if(active){
+     const a=nav.locator('[aria-current=page]');
+     assert.equal(await a.textContent(),active);
+     assert.equal(await a.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(196, 30, 50)');
+   }
+   assert.equal(await nav.locator('[data-developer],[data-utility]').count(),0);
+   for(const [width,height] of [[320,667],[390,844],[844,390]]){
+     await p.setViewportSize({width,height});
+     const boxes=await nav.locator('a').evaluateAll(links=>links.map(a=>{const r=a.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}));
+     assert.ok(boxes.every(b=>b.w>=44&&b.h>=44&&b.x>=0&&b.x+b.w<=width+1));
+     assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<=1),'Four icons must share one row');
+     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   }
+   for(const [i,file] of ['icon-192.png','inventory/icon-192.png','order/icon-192.png','prep/icon-192.png'].entries()){
+     const img=nav.locator('a img').nth(i);
+     await img.waitFor();await p.waitForFunction(el=>el.complete&&el.naturalWidth===192,await img.elementHandle());
+     assert.deepEqual(await (await p.request.get(await img.evaluate(el=>el.src))).body(),await fs.readFile(path.join(folder,file)));
+   }
+   await p.setViewportSize({width:390,height:844});
+ }
+ await checkNav('Operations Hub');
+ for(const [route,label] of [['migration/','Bring over your data'],['settings/','Build diagnostics']]){
+   const link=p.locator('.apps .actions').getByRole('link',{name:label,exact:true});
+   assert.equal(await link.count(),1);
+   assert.equal(await link.evaluate(el=>el.closest('article')===document.querySelector('.apps').lastElementChild),true);
+   await link.click();await p.waitForURL(base+route);await checkNav(null);
+   await p.getByRole('heading',{name:label,exact:true}).waitFor();
+   await p.locator('.suite-nav').getByRole('link',{name:'Operations Hub',exact:true}).click();await p.waitForURL(base);
+ }
+ 
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.1');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.2');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
    await p.waitForFunction(()=>window.suiteModuleReady===true);
+   await checkNav(tab);
+   const navBox=await p.locator('.suite-nav').boundingBox(),headingBox=await p.getByRole('heading',{name:heading,level:1}).boundingBox();
+   assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
    assert.equal(v.modules[id].version,tab==='Prep'?'1.2.1':'2.0.1');
@@ -45,6 +84,7 @@ try {
    }
    await p.setViewportSize({width:390,height:844});
    await p.locator('#themeToggle').click();await p.evaluate(()=>window.suiteStorage.flush());
+   await checkNav(tab);
    const appearance=await p.locator('#themeToggle').getAttribute('aria-label');
    await p.reload();await p.waitForFunction(()=>window.suiteModuleReady===true);
    assert.equal(await p.locator('#themeToggle').getAttribute('aria-label'),appearance);
@@ -69,5 +109,5 @@ try {
    await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    await p.getByRole('link',{name:'Operations Hub',exact:true}).click();
  }
- console.log(engine+': production routing, isolated installation, morning/afternoon mode persistence and three-module offline handoff passed');
+ console.log(engine+': production smoke passed — four-icon navigation and Home-only utilities, exact artwork, responsive headers, isolated install, theme persistence, morning/afternoon mode and offline handoff');
 } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
