@@ -126,21 +126,29 @@ jobs:
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-prep
+          ref: 5e7cfd07c313df4d71a6e6a3da265b6e153e7728
+          path: pins/prep-hotfix
+          persist-credentials: false
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50686337124
-          name: hub-production-50686337124-2
+          run-id: 50713333441
+          name: hub-production-50713333441-1
           path: previous-artifact
       - run: |
           mkdir previous-site
           tar -xf previous-artifact/artifact.tar -C previous-site
+          node holiday-overlay.mjs certified/_site pins/prep-hotfix certified
           node promote.mjs certified/_site site "$GITHUB_SHA"
+          if [ "${{ matrix.browser }}" = chromium ]; then node holiday-regression.mjs site pins/prep-hotfix; fi
           cp smoke.mjs certified/production-smoke.mjs
           cp upgrade.mjs certified/production-upgrade.mjs
-          node certified/production-smoke.mjs site ${{ matrix.browser }}
+          node certified/production-smoke.mjs site ${{ matrix.browser }} pins/prep-hotfix
           node certified/production-upgrade.mjs previous-site site certified/public/fixtures ${{ matrix.browser }}
   certify:
     name: Hub Production gate
@@ -203,8 +211,15 @@ jobs:
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
+      - uses: actions/checkout@v4
+        with:
+          repository: SwitchStyles/fg-prep
+          ref: 5e7cfd07c313df4d71a6e6a3da265b6e153e7728
+          path: pins/prep-hotfix
+          persist-credentials: false
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
+      - run: node holiday-overlay.mjs certified/_site pins/prep-hotfix certified
       - run: node promote.mjs certified/_site site "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
