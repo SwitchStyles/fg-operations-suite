@@ -23,7 +23,7 @@ for(const f of ['storage.mjs','backup.mjs','icon-180.png','icon-192.png','icon-5
 const read=f=>fs.readFileSync(path.join(input,f));
 const manifest=JSON.parse(read('asset-manifest.json'));
 const version=JSON.parse(read('version.json'));
-assert.equal(manifest.commit,'40ad76f46483fe2d31cd321c11397ccf951e2bcb');
+assert.equal(manifest.commit,'7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f');
 assert.equal(version.commit,manifest.commit);assert.equal(version.modules.prep.commit,old.commit);
 for(const [f,h] of Object.entries(manifest.files))assert.equal(hash(read(f)),h,f);
 const priorFiles={...manifest.files};

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const source='40ad76f46483fe2d31cd321c11397ccf951e2bcb';
+const source='7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f';
 const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
 pins.prep=JSON.parse(fs.readFileSync(new URL('./prep-holiday-pin.json',import.meta.url)));
 const [input,output,commit]=process.argv.slice(2);
@@ -39,7 +39,7 @@ for(const f of Object.keys(manifest.files).filter(f=>!blocked(f))){
 }
 let html=read('index.html').replace(/<article data-module="compatibility"[^]*?<\/article>/,'');
 write('index.html',html);
-edit('index.html','v1.0.2 TEST · Revision 1','v1.0.3 · Production');
+edit('index.html','v1.0.2 TEST · Revision 1','v1.0.4 · Production');
 edit('index.html','Use synthetic data only. Your standalone calculator apps are unchanged.','Inventory, Order and Prep in one app. Data stays on this device.');
 edit('index.html','Synthetic backup migration','Bring over your data');
 const migrationNav=read('migration/index.html').match(/<div class="suite-nav"[^]*?<\/div>/)[0];
@@ -57,7 +57,7 @@ assert.ok(read('prep/app.mjs').includes("esc(build.sourceCommit??'development')"
 const reg=JSON.parse(fs.readFileSync(path.join(input,'application-registry.json')));
 reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('application-registry.json',JSON.stringify(reg,null,2));
 delete v.modules.compatibility;
-write('version.json',JSON.stringify({...v,suiteVersion:'1.0.3',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
+write('version.json',JSON.stringify({...v,suiteVersion:'1.0.4',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
 const sw=fs.readFileSync(path.join(input,'sw.js'),'utf8');
 let worker=sw.replace(source,commit).replace(/^const physical=.*\n/m,'').replace("const CACHE='fg-suite-test-v1-'+BUILD+(physical?'-physical2':'');","const CACHE='fg-suite-production-v1-'+BUILD;").replace(/^const assets=(\[.*\]);$/m,(_,s)=>'const assets='+JSON.stringify(JSON.parse(s).filter(x=>!blocked(x)))+';');
 assert.match(worker,/const CACHE='fg-suite-production-v1-'\+BUILD/);assert.doesNotMatch(worker,/physical|fixtures\/|compatibility\//);write('sw.js',worker);

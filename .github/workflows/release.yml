@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 40ad76f46483fe2d31cd321c11397ccf951e2bcb
+  SOURCE: 7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -100,8 +100,8 @@ jobs:
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
             node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
-            grep -Fx '# tests 196' suite-node.log
-            grep -Fx '# pass 196' suite-node.log
+            grep -Fx '# tests 197' suite-node.log
+            grep -Fx '# pass 197' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi
@@ -134,15 +134,8 @@ jobs:
           persist-credentials: false
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50713333441
-          name: hub-production-50713333441-1
-          path: previous-artifact
+      - run: node capture-prior.mjs previous-site
       - run: |
-          mkdir previous-site
-          tar -xf previous-artifact/artifact.tar -C previous-site
           node holiday-overlay.mjs certified/_site pins/prep-hotfix certified
           node promote.mjs certified/_site site "$GITHUB_SHA"
           if [ "${{ matrix.browser }}" = chromium ]; then node holiday-regression.mjs site pins/prep-hotfix; fi

@@ -59,6 +59,16 @@ try {
    await p.setViewportSize({width:390,height:844});
  }
  await checkNav('Operations Hub');
+ const expectedIcons=[['icon-180.png',180],['icon-192.png',192],['icon-512.png',512],['icon-maskable-512.png',512]];
+ async function checkHubIcons(){
+   for(const [file,n] of expectedIcons){
+     const dims=await p.evaluate(async file=>{const r=await fetch(file,{cache:'no-store'});if(!r.ok)throw Error(file);const blob=await r.blob();const url=URL.createObjectURL(blob);try{const img=new Image();img.src=url;await img.decode();return [blob.type,img.naturalWidth,img.naturalHeight]}finally{URL.revokeObjectURL(url)}},file);
+     assert.deepEqual(dims,['image/png',n,n]);
+   }
+ }
+ await checkHubIcons();
+ assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'./icon-180.png');
+ assert.equal(await p.locator('link[rel=icon]').getAttribute('href'),'./icon-192.png');
  for(const [route,label] of [['migration/','Bring over your data'],['settings/','Build diagnostics']]){
    const link=p.locator('.apps .actions').getByRole('link',{name:label,exact:true});
    assert.equal(await link.count(),1);
@@ -69,7 +79,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.3');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.4');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -123,7 +133,7 @@ try {
  assert.equal((await p.request.get(base+'fixtures/prep.json')).status(),404);
  serverOffline=true;
  assert.equal((await p.request.get(base+'version.json')).status(),503);
- await p.reload({waitUntil:'domcontentloaded'});
+ await p.reload({waitUntil:'domcontentloaded'});await checkHubIcons();
  for(const tab of ['Inventory','Order','Prep']){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.waitForFunction(()=>window.suiteModuleReady===true);
