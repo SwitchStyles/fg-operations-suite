@@ -79,7 +79,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.5');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.6');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -89,7 +89,7 @@ try {
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
-   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.0':'2.0.1');
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':'2.0.1');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
    assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
@@ -117,7 +117,7 @@ try {
      await p.locator('#daily-print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
      await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(closed);await expect(p.locator('thead')).toContainText('CLOSED');await p.locator('#print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
      await bottom('Daily');await p.locator('[data-date="2030-01-12"]').click();await wait('Date saved');await expect(p.locator('#carry-beef')).toBeEnabled();
-     await p.getByRole('button',{name:/Switch to afternoon prep/i}).click();
+     await bottom('Settings');const morningBackup=p.waitForEvent('download');await p.locator('#backup').click();assert.equal((await morningBackup).suggestedFilename(),'prep-backup.json');await bottom('Daily');await p.getByRole('button',{name:/Switch to afternoon prep/i}).click();
      await p.getByText(/Manager field trial: verify quantities/i).first().waitFor();
      await bottom('Import');await p.locator('#af-files').setInputFiles({name:'synthetic-split-holiday.csv',mimeType:'text/csv',buffer:Buffer.from(missing(csv({store})))});
      await expect(p.locator('#af-preview')).toContainText('CLOSED');await p.locator('#af-apply').click();await wait('Reviewed forecast imported');

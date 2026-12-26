@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 const [oldArg,newArg,fixturesArg,engine]=process.argv.slice(2);
 const prior=path.resolve(oldArg),candidate=path.resolve(newArg),fixtures=path.resolve(fixturesArg);
 const {csv}=await import(pathToFileURL(path.resolve(fixtures,'../../upstream/prep/tests/afternoon-fixtures.mjs')).href);
-const previousCommit='fd7173b2d42e6f87ae2443faf9cc92653b3c9bb1';
+const previousCommit='a20a8b5d2df0a8b5feba60f8ab657fbb53a3b8a8';
 async function verified(dir){
  const m=JSON.parse(await fs.readFile(dir+'/asset-manifest.json','utf8'));
  for(const [f,h] of Object.entries(m.files))assert.equal(createHash('sha256').update(await fs.readFile(path.join(dir,f))).digest('hex'),h,f);
@@ -20,9 +20,9 @@ async function verified(dir){
  assert.equal(v.commit,m.commit);assert.equal(v.environment,'PRODUCTION');return v;
 }
 const old=await verified(prior),next=await verified(candidate);
-assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.4');assert.equal(next.suiteVersion,'1.0.5');
-assert.equal(old.sourceCommit,'7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f');assert.equal(next.sourceCommit,'66e14d4759c67a3f3dd8c73a68fcb8d97602a71d');
-for(const id of ['inventory','order'])assert.deepEqual(old.modules[id],next.modules[id]);assert.equal(old.modules.prep.version,'1.2.2');assert.equal(next.modules.prep.version,'1.3.0');
+assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.5');assert.equal(next.suiteVersion,'1.0.6');
+assert.equal(old.sourceCommit,'66e14d4759c67a3f3dd8c73a68fcb8d97602a71d');assert.equal(next.sourceCommit,'689bf044f452fd05ab1366d2f2bda0e7b3125337');
+for(const id of ['inventory','order'])assert.deepEqual(old.modules[id],next.modules[id]);assert.equal(old.modules.prep.version,'1.3.0');assert.equal(next.modules.prep.version,'1.3.1');
 const oldManifest=JSON.parse(await fs.readFile(prior+'/manifest.json','utf8')),newManifest=JSON.parse(await fs.readFile(candidate+'/manifest.json','utf8'));
 const {icons:oldIcons,...oldIdentity}=oldManifest,{icons:newIcons,...newIdentity}=newManifest;
 assert.deepEqual(oldIdentity,newIdentity);
@@ -34,7 +34,7 @@ for(const f of artwork){assert.equal(after.files[f],before.files[f]);assert.matc
 for(const f of Object.keys(before.files)){
  if([...artwork,'manifest.json','sw.js','version.json','prep/app.mjs','prep/index.html','prep/module.mjs','prep/style.css'].includes(f))continue;
  if(f.endsWith('.html')){
-   const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replace('<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">','');
+   const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replaceAll('Integrated v'+v.modules.prep.version,'Integrated __PREP_VERSION__').replace('<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">','');
    assert.equal(normalize(await fs.readFile(prior+'/'+f,'utf8'),old),normalize(await fs.readFile(candidate+'/'+f,'utf8'),next),f);
  }else assert.equal(after.files[f],before.files[f],f+' unchanged runtime');
 }
@@ -66,7 +66,7 @@ try{
  const data=async key=>p.evaluate(key=>JSON.parse(window.suiteStorage.getItem(key)),key);
  const syntheticFile=async n=>({name:n+'.json',mimeType:'application/json',buffer:await fs.readFile(path.join(fixtures,n+'.json'))});
  const ready=()=>p.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated',null,{timeout:30000});
- const backup=async selector=>{await bottom('Settings');const d=p.waitForEvent('download');await p.locator(selector).click();return JSON.parse(await fs.readFile(await (await d).path(),'utf8'))};
+ const backup=async selector=>{await bottom('Settings');const d=p.waitForEvent('download');await p.locator(selector).click();const f=await d;const expected=selector==='#backup'?(live===prior?'prep-test-backup.json':'prep-backup.json'):(await p.locator('#af-workspace-name').textContent()).includes('SYNTHETIC')?'prep-afternoon-SYNTHETIC-draft.json':'prep-afternoon-field-trial.json';assert.equal(f.suggestedFilename(),expected);return JSON.parse(await fs.readFile(await f.path(),'utf8'))};
  await open('');await ready();
  await expect(p.locator('#buildIdentity')).toHaveText(old.commit);
  async function cachedHash(file){return p.evaluate(async file=>{const r=await fetch(file,{cache:'no-store'});if(!r.ok)throw Error(file);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')},file);}
@@ -95,6 +95,7 @@ try{
  await expect(p.locator('#status')).toHaveText('Backup restored');
  await bottom('Daily');await expect(p.locator('#carry-beef')).toHaveValue('1.25');
  await expect(p.locator('[data-done=cheese]')).toBeChecked();
+ await bottom('Week');await p.locator('#week-range-rolling').click();await expect(p.locator('#week-range-rolling')).toHaveAttribute('aria-pressed','true');
  const morning=await backup('#backup');await bottom('Daily');
  await p.locator('#mode-afternoon').click();
  await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');
@@ -144,5 +145,5 @@ try{
  await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventory);
  await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
  await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(Object.keys(morning.data.days).sort()[0]);await p.locator('#print').click();await expect(p.locator('#report-preview svg')).toBeVisible();await p.locator('#report-close').click();await bottom('Daily');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
- console.log(engine+': actual v1.0.4 → v1.0.5 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
+ console.log(engine+': actual v1.0.5 → v1.0.6 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
