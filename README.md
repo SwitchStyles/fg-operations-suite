@@ -25,3 +25,7 @@ Owner-certified TEST source: 7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f (5/5 physi
 ## v1.0.5 Production — Prep Calendar Week View Revision 1
 
 Promotes the certified Hub TEST release with pinned Prep v1.3.0 (original TEST source fa02082), including the native holiday hotfix; the historical overlay is retained for audit only, not applied to this newer source. Inventory and Order pins remain unchanged. The production gate re-runs all reference/mapped/Hub lanes and the actual prior v1.0.4 → v1.0.5 upgrade test across three engines, including preservation of existing module data, Calendar preference, and offline function. See [physical verification](docs/calendar-week-r1-physical.md).
+
+## v1.0.6 — Prep Backup Identity Hotfix Revision 1
+
+Promotes the certified Hub TEST build with Prep v1.3.1. Explicit environment-specific filename policy is transformed back to PRODUCTION at promotion; synthetic safeguards and existing storage remain unchanged. Full reference, mapped and Hub regression gates, actual prior-build upgrade rehearsal, production smoke and 33 holiday assertions remain required. See [physical verification](docs/backup-identity-r1-physical.md).

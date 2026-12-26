@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 66e14d4759c67a3f3dd8c73a68fcb8d97602a71d
+  SOURCE: 689bf044f452fd05ab1366d2f2bda0e7b3125337
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -100,13 +100,13 @@ jobs:
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
             node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
-            grep -Fx '# tests 197' suite-node.log
-            grep -Fx '# pass 197' suite-node.log
+            grep -Fx '# tests 199' suite-node.log
+            grep -Fx '# pass 199' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 110
+          node scripts/check-count.mjs browser-results.json 114
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/fg-prep
-          ref: 72128a8067557f5a9c5d8c8a85ee966051fb9235
+          ref: 77785cc26c8baf71443088e10b7933f7419734ee
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/fg-prep
-          ref: 72128a8067557f5a9c5d8c8a85ee966051fb9235
+          ref: 77785cc26c8baf71443088e10b7933f7419734ee
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
