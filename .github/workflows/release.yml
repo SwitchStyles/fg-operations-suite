@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f
+  SOURCE: 66e14d4759c67a3f3dd8c73a68fcb8d97602a71d
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -106,7 +106,7 @@ jobs:
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 108
+          node scripts/check-count.mjs browser-results.json 110
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
@@ -122,26 +122,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/fg-prep
-          ref: 6ec28b2aba0c4988dfe74c0c336ffae7ed36faf7
+          ref: 72128a8067557f5a9c5d8c8a85ee966051fb9235
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
-      - uses: actions/checkout@v4
-        with:
-          repository: SwitchStyles/fg-prep
-          ref: 5e7cfd07c313df4d71a6e6a3da265b6e153e7728
-          path: pins/prep-hotfix
-          persist-credentials: false
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
       - run: node capture-prior.mjs previous-site
       - run: |
-          node holiday-overlay.mjs certified/_site pins/prep-hotfix certified
           node promote.mjs certified/_site site "$GITHUB_SHA"
-          if [ "${{ matrix.browser }}" = chromium ]; then node holiday-regression.mjs site pins/prep-hotfix; fi
+          if [ "${{ matrix.browser }}" = chromium ]; then node holiday-regression.mjs site pins/prep; fi
           cp smoke.mjs certified/production-smoke.mjs
           cp upgrade.mjs certified/production-upgrade.mjs
-          node certified/production-smoke.mjs site ${{ matrix.browser }} pins/prep-hotfix
+          node certified/production-smoke.mjs site ${{ matrix.browser }} pins/prep
           node certified/production-upgrade.mjs previous-site site certified/public/fixtures ${{ matrix.browser }}
   certify:
     name: Hub Production gate
@@ -200,19 +193,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/fg-prep
-          ref: 6ec28b2aba0c4988dfe74c0c336ffae7ed36faf7
+          ref: 72128a8067557f5a9c5d8c8a85ee966051fb9235
           path: pins/prep
           persist-credentials: false
       - run: node reconcile.mjs certified pins
-      - uses: actions/checkout@v4
-        with:
-          repository: SwitchStyles/fg-prep
-          ref: 5e7cfd07c313df4d71a6e6a3da265b6e153e7728
-          path: pins/prep-hotfix
-          persist-credentials: false
       - working-directory: certified
         run: GITHUB_SHA="$SOURCE" node scripts/stamp.mjs
-      - run: node holiday-overlay.mjs certified/_site pins/prep-hotfix certified
       - run: node promote.mjs certified/_site site "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:

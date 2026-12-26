@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 const [oldArg,newArg,fixturesArg,engine]=process.argv.slice(2);
 const prior=path.resolve(oldArg),candidate=path.resolve(newArg),fixtures=path.resolve(fixturesArg);
 const {csv}=await import(pathToFileURL(path.resolve(fixtures,'../../upstream/prep/tests/afternoon-fixtures.mjs')).href);
-const previousCommit='4338c81e3c9a62d09fec8626497de1857a42c778';
+const previousCommit='fd7173b2d42e6f87ae2443faf9cc92653b3c9bb1';
 async function verified(dir){
  const m=JSON.parse(await fs.readFile(dir+'/asset-manifest.json','utf8'));
  for(const [f,h] of Object.entries(m.files))assert.equal(createHash('sha256').update(await fs.readFile(path.join(dir,f))).digest('hex'),h,f);
@@ -20,19 +20,19 @@ async function verified(dir){
  assert.equal(v.commit,m.commit);assert.equal(v.environment,'PRODUCTION');return v;
 }
 const old=await verified(prior),next=await verified(candidate);
-assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.3');assert.equal(next.suiteVersion,'1.0.4');
-assert.equal(old.sourceCommit,'40ad76f46483fe2d31cd321c11397ccf951e2bcb');assert.equal(next.sourceCommit,'7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f');
-assert.deepEqual(old.modules,next.modules);assert.equal(next.modules.prep.version,'1.2.2');
+assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.4');assert.equal(next.suiteVersion,'1.0.5');
+assert.equal(old.sourceCommit,'7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f');assert.equal(next.sourceCommit,'66e14d4759c67a3f3dd8c73a68fcb8d97602a71d');
+for(const id of ['inventory','order'])assert.deepEqual(old.modules[id],next.modules[id]);assert.equal(old.modules.prep.version,'1.2.2');assert.equal(next.modules.prep.version,'1.3.0');
 const oldManifest=JSON.parse(await fs.readFile(prior+'/manifest.json','utf8')),newManifest=JSON.parse(await fs.readFile(candidate+'/manifest.json','utf8'));
 const {icons:oldIcons,...oldIdentity}=oldManifest,{icons:newIcons,...newIdentity}=newManifest;
 assert.deepEqual(oldIdentity,newIdentity);
-assert.deepEqual(newIcons,[...oldIcons.map(i=>({...i,purpose:'any'})),{src:'icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]);
+assert.deepEqual(newIcons,oldIcons);
 const before=JSON.parse(await fs.readFile(prior+'/asset-manifest.json','utf8')),after=JSON.parse(await fs.readFile(candidate+'/asset-manifest.json','utf8'));
-assert.deepEqual(Object.keys(after.files).sort(),[...Object.keys(before.files),'icon-maskable-512.png'].sort());
+assert.deepEqual(Object.keys(after.files).sort(),Object.keys(before.files).sort());
 const artwork=['icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png'];
-for(const f of artwork){assert.notEqual(after.files[f],before.files[f]);assert.match(after.files[f],/^[a-f0-9]{64}$/);}
+for(const f of artwork){assert.equal(after.files[f],before.files[f]);assert.match(after.files[f],/^[a-f0-9]{64}$/);}
 for(const f of Object.keys(before.files)){
- if([...artwork,'manifest.json','sw.js','version.json'].includes(f))continue;
+ if([...artwork,'manifest.json','sw.js','version.json','prep/app.mjs','prep/index.html','prep/module.mjs','prep/style.css'].includes(f))continue;
  if(f.endsWith('.html')){
    const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replace('<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">','');
    assert.equal(normalize(await fs.readFile(prior+'/'+f,'utf8'),old),normalize(await fs.readFile(candidate+'/'+f,'utf8'),next),f);
@@ -133,6 +133,7 @@ try{
  assert.deepEqual(await backup('#af-backup'),demo);
  await p.locator('#mode-morning').click();await bottom('Daily');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await expect(p.locator('[data-done=cheese]')).toBeChecked();
  assert.deepEqual(await backup('#backup'),morning);
+ await bottom('Week');await expect(p.locator('#week-range-rolling')).toHaveAttribute('aria-pressed','true');await p.locator('#week-range-calendar').click();await p.locator('#calendar-date').fill(Object.keys(morning.data.days).sort()[0]);await expect(p.locator('[data-calendar-date]').first()).toContainText('Mon');await expect(p.locator('[data-calendar-date]').last()).toContainText('Sun');await p.locator('#print').click();await expect(p.locator('#report-preview svg')).toBeVisible();await p.locator('#report-close').click();assert.deepEqual(await backup('#backup'),morning);
  await open('');
  const sentinels=await p.evaluate(async()=>{const v=await new Promise((resolve,reject)=>{const r=indexedDB.open('fg-suite-test-v1',1);r.onsuccess=()=>{const db=r.result,q=db.transaction('sentinel').objectStore('sentinel').get('value');q.onsuccess=()=>{db.close();resolve(q.result)};q.onerror=reject};r.onerror=reject});return [localStorage.getItem('fg-inventory-v1'),localStorage.getItem('fg-order-v1'),v,await (await (await caches.open('fg-unrelated-upgrade-sentinel')).match(new URL('sentinel',location.href))).text()]});
  assert.deepEqual(sentinels,['standalone-sentinel','standalone-sentinel','TEST sentinel','sentinel']);
@@ -142,6 +143,6 @@ try{
  for(const file of artwork)assert.equal(await cachedHash(file),after.files[file],file+' offline');
  await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventory);
  await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
- await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
- console.log(engine+': actual v1.0.3 → v1.0.4 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
+ await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(Object.keys(morning.data.days).sort()[0]);await p.locator('#print').click();await expect(p.locator('#report-preview svg')).toBeVisible();await p.locator('#report-close').click();await bottom('Daily');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
+ console.log(engine+': actual v1.0.4 → v1.0.5 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

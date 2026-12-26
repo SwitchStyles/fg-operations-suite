@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const source='7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f';
+const source='66e14d4759c67a3f3dd8c73a68fcb8d97602a71d';
 const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
-pins.prep=JSON.parse(fs.readFileSync(new URL('./prep-holiday-pin.json',import.meta.url)));
 const [input,output,commit]=process.argv.slice(2);
 const hash=b=>createHash('sha256').update(b).digest('hex');
 assert.match(commit??'',/^[a-f0-9]{40}$/);assert.ok(input&&output&&path.resolve(input)!==path.resolve(output));
@@ -13,7 +12,7 @@ assert.equal(manifest.commit,source);
 for(const [f,h] of Object.entries(manifest.files))assert.equal(hash(fs.readFileSync(path.join(input,f))),h,f);
 const v=JSON.parse(fs.readFileSync(path.join(input,'version.json')));
 assert.equal(v.environment,'TEST');assert.equal(v.commit,source);
-assert.equal(v.suiteVersion,'1.0.2');
+assert.equal(v.suiteVersion,'1.0.5');
 for(const [n,pin] of Object.entries(pins)){
  assert.equal(v.modules[n].version,pin.version);assert.equal(v.modules[n].commit,pin.commit);assert.deepEqual(v.modules[n].files,pin.files);
 }
@@ -39,7 +38,7 @@ for(const f of Object.keys(manifest.files).filter(f=>!blocked(f))){
 }
 let html=read('index.html').replace(/<article data-module="compatibility"[^]*?<\/article>/,'');
 write('index.html',html);
-edit('index.html','v1.0.2 TEST · Revision 1','v1.0.4 · Production');
+edit('index.html','v1.0.5 TEST · Revision 1','v1.0.5 · Production');
 edit('index.html','Use synthetic data only. Your standalone calculator apps are unchanged.','Inventory, Order and Prep in one app. Data stays on this device.');
 edit('index.html','Synthetic backup migration','Bring over your data');
 const migrationNav=read('migration/index.html').match(/<div class="suite-nav"[^]*?<\/div>/)[0];
@@ -57,7 +56,7 @@ assert.ok(read('prep/app.mjs').includes("esc(build.sourceCommit??'development')"
 const reg=JSON.parse(fs.readFileSync(path.join(input,'application-registry.json')));
 reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('application-registry.json',JSON.stringify(reg,null,2));
 delete v.modules.compatibility;
-write('version.json',JSON.stringify({...v,suiteVersion:'1.0.4',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
+write('version.json',JSON.stringify({...v,suiteVersion:'1.0.5',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
 const sw=fs.readFileSync(path.join(input,'sw.js'),'utf8');
 let worker=sw.replace(source,commit).replace(/^const physical=.*\n/m,'').replace("const CACHE='fg-suite-test-v1-'+BUILD+(physical?'-physical2':'');","const CACHE='fg-suite-production-v1-'+BUILD;").replace(/^const assets=(\[.*\]);$/m,(_,s)=>'const assets='+JSON.stringify(JSON.parse(s).filter(x=>!blocked(x)))+';');
 assert.match(worker,/const CACHE='fg-suite-production-v1-'\+BUILD/);assert.doesNotMatch(worker,/physical|fixtures\/|compatibility\//);write('sw.js',worker);
