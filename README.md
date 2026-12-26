@@ -21,3 +21,7 @@ An omitted calendar date bounded by complete source dates is CLOSED. An unknown 
 ## v1.0.4 — Hub icon-only production release
 
 Owner-certified TEST source: 7c9dfd51fd99c53c28c2b6d1552dddcfda5c070f (5/5 physical iPhone checks passed). Promote the 180, 192, 512 and maskable 512 PNGs, dashboard favicon and manifest without changing module pins or storage identity. All reference/mapped checks, 197 Hub Node checks, 108 browser checks per engine, 33 holiday Node checks, production smoke and controlled data-preserving upgrade rehearsal remain required. The preceding Pages artifact is no longer listed; capture the actual stamped live v1.0.3 production assets, verify every file against the manifest and verify the exact prior commit. No standalone repo or TEST modification is permitted.
+
+## v1.0.5 Production — Prep Calendar Week View Revision 1
+
+Promotes the certified Hub TEST release with pinned Prep v1.3.0 (original TEST source fa02082), including the native holiday hotfix; the historical overlay is retained for audit only, not applied to this newer source. Inventory and Order pins remain unchanged. The production gate re-runs all reference/mapped/Hub lanes and the actual prior v1.0.4 → v1.0.5 upgrade test across three engines, including preservation of existing module data, Calendar preference, and offline function. See [physical verification](docs/calendar-week-r1-physical.md).

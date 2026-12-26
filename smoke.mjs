@@ -79,7 +79,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.4');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.5');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -89,7 +89,7 @@ try {
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
-   assert.equal(v.modules[id].version,tab==='Prep'?'1.2.2':'2.0.1');
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.0':'2.0.1');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
    assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
@@ -115,7 +115,7 @@ try {
      await p.locator('[data-date="'+closed+'"]').click();await wait('Date saved');
      await expect(p.locator('#app')).toContainText('CLOSED — no prep required');await expect(p.locator('#carry-form, #finish')).toHaveCount(0);
      await p.locator('#daily-print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
-     await bottom('Week');await expect(p.locator('thead')).toContainText('CLOSED');await p.locator('#print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
+     await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(closed);await expect(p.locator('thead')).toContainText('CLOSED');await p.locator('#print').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
      await bottom('Daily');await p.locator('[data-date="2030-01-12"]').click();await wait('Date saved');await expect(p.locator('#carry-beef')).toBeEnabled();
      await p.getByRole('button',{name:/Switch to afternoon prep/i}).click();
      await p.getByText(/Manager field trial: verify quantities/i).first().waitFor();
@@ -123,6 +123,11 @@ try {
      await expect(p.locator('#af-preview')).toContainText('CLOSED');await p.locator('#af-apply').click();await wait('Reviewed forecast imported');
      await p.locator('#af-date').fill(closed);await wait('Draft date saved');await expect(p.locator('#app')).toContainText('CLOSED — no prep required');await expect(p.locator('#af-snapshot')).toHaveCount(0);
      await p.locator('#af-daily-report').click();await expect(p.locator('#report-preview')).toContainText('CLOSED');await p.locator('#report-close').click();
+     await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill('2030-01-07');await expect(p.locator('#calendar-range')).toContainText('2030-01-07 – 2030-01-13');await p.locator('#af-week-report').click();await expect(p.locator('#report-preview svg')).toContainText('FIELD TRIAL');await expect(p.locator('#report-preview svg')).toContainText('4 PM prep dates');
+     await p.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false})});
+     const pdfEvent=p.waitForEvent('download');await p.locator('#report-pdf').click();const pdfFile=await pdfEvent;assert.match(pdfFile.suggestedFilename(),/^FIELD-TRIAL-Afternoon-Prep-2030-01-07-to-2030-01-13.pdf$/);const pdf=(await fs.readFile(await pdfFile.path())).toString('latin1');assert.match(pdf,/\/Count 1/);assert.match(pdf,/\/MediaBox \[0 0 792 612\]/);await p.locator('#report-close').click();
+     const csvEvent=p.waitForEvent('download');await p.locator('#af-csv').click();const csvFile=await csvEvent;assert.equal(csvFile.suggestedFilename(),'FIELD-TRIAL-afternoon-2030-01-07.csv');const csvContent=await fs.readFile(await csvFile.path(),'utf8');assert.match(csvContent,/FIELD TRIAL - UNCERTIFIED MAPPING/);assert.match(csvContent,/"2030-01-13"/);assert.match(csvContent,/"2030-01-11 CLOSED"/);
+     await p.locator('#week-range-rolling').click();await expect(p.locator('#week-range-rolling')).toHaveAttribute('aria-pressed','true');
      await p.reload();
      await p.getByRole('button',{name:/Switch to morning prep/i}).waitFor();
      await p.getByRole('button',{name:/Switch to morning prep/i}).click();

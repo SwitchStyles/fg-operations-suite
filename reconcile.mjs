@@ -7,7 +7,7 @@ const [checkout,pinsDir]=process.argv.slice(2);
 const lock=JSON.parse(fs.readFileSync(path.join(checkout,'module-lock.json')));
 const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
 const hash=b=>createHash('sha256').update(b).digest('hex');
-assert.equal(lock.suiteVersion,'1.0.2');
+assert.equal(lock.suiteVersion,'1.0.5');
 assert.deepEqual(lock.historicalMetadataException,{
  module:'order',commit:'c6dd9b06c374113debd1084ca8738f0c81c10548',
  path:'docs/header-standardization-r1-release.md',
@@ -34,5 +34,5 @@ for(const [id,pin] of Object.entries(pins)){
   verified++;
  }
 }
-assert.equal(verified,126);
-console.log('Reconciled 126/126 pinned production files; all 125 present TEST snapshots exact; approved historical note independently verified against immutable source.');
+assert.equal(verified,133);
+console.log('Reconciled 133/133 pinned production files; all 132 present TEST snapshots exact; approved historical note independently verified against immutable source.');
