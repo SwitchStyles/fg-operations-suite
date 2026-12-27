@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 689bf044f452fd05ab1366d2f2bda0e7b3125337
+  SOURCE: 14ef340e0508002b79607971fb08e196fd1e2b27
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -100,8 +100,8 @@ jobs:
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
             node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
-            grep -Fx '# tests 199' suite-node.log
-            grep -Fx '# pass 199' suite-node.log
+            grep -Fx '# tests 200' suite-node.log
+            grep -Fx '# pass 200' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi

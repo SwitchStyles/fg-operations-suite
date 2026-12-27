@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const source='689bf044f452fd05ab1366d2f2bda0e7b3125337';
+const source='14ef340e0508002b79607971fb08e196fd1e2b27';
 const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
 const [input,output,commit]=process.argv.slice(2);
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -22,14 +22,16 @@ const write=(f,s)=>fs.writeFileSync(path.join(output,f),s);
 function edit(f,a,b){const s=read(f);assert.equal(s.split(a).length,2,f+': '+a);write(f,s.replace(a,()=>b));}
 const built=new Date().toISOString();
 const blocked=f=>/^(fixtures|compatibility)\//.test(f)||/^shared\/native-(boot|storage)\.mjs$/.test(f);
+const iconName=f=>/^(hub|inventory-hub|order-hub|prep-hub)-test-(favicon|touch)-r1\.png$/.test(f)?f.replace('-test-','-production-'):f;
+const iconUrls=s=>s.replace(/(?:hub|inventory-hub|order-hub|prep-hub)-test-(?:favicon|touch)-r1\.png/g,iconName);
 for(const f of Object.keys(manifest.files).filter(f=>!blocked(f))){
- const p=path.join(output,f);fs.mkdirSync(path.dirname(p),{recursive:true});let bytes=fs.readFileSync(path.join(input,f));
+ const p=path.join(output,iconName(f));fs.mkdirSync(path.dirname(p),{recursive:true});let bytes=fs.readFileSync(path.join(input,f));
  if(/\.(html|mjs|js|json)$/.test(f)&&!['sw.js','version.json','application-registry.json'].includes(f)){
    let s=bytes.toString().replaceAll('fg-suite-test-', 'fg-suite-production-').replaceAll('fg-prep-suite-test-', 'fg-prep-suite-production-')
     .replaceAll('Operations Hub TEST','Operations Hub').replaceAll('Ops Hub TEST','Ops Hub').replaceAll('Update TEST','Update now')
     .replaceAll('TEST · synthetic data only','Production').replaceAll('isolated Suite TEST storage','isolated Hub storage');
    if(f.endsWith('.html')){
-     s=s.replaceAll(source,commit).replaceAll(manifest.built,built);
+     s=iconUrls(s).replaceAll(source,commit).replaceAll(manifest.built,built);
      // Keep the four primary links. Utility routes stay available from Home.
      s=s.replace(/<a data-suite-nav[^>]*(?:data-developer|data-utility)[^>]*>[^]*?<\/a>/g,'');
    }
@@ -59,7 +61,7 @@ reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('appli
 delete v.modules.compatibility;
 write('version.json',JSON.stringify({...v,suiteVersion:'1.0.6',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
 const sw=fs.readFileSync(path.join(input,'sw.js'),'utf8');
-let worker=sw.replace(source,commit).replace(/^const physical=.*\n/m,'').replace("const CACHE='fg-suite-test-v1-'+BUILD+(physical?'-physical2':'');","const CACHE='fg-suite-production-v1-'+BUILD;").replace(/^const assets=(\[.*\]);$/m,(_,s)=>'const assets='+JSON.stringify(JSON.parse(s).filter(x=>!blocked(x)))+';');
+let worker=sw.replace(source,commit).replace(/^const physical=.*\n/m,'').replace("const CACHE='fg-suite-test-v1-'+BUILD+(physical?'-physical2':'');","const CACHE='fg-suite-production-v1-'+BUILD;").replace(/^const assets=(\[.*\]);$/m,(_,s)=>'const assets='+JSON.stringify(JSON.parse(s).filter(x=>!blocked(x)).map(iconName))+';');
 assert.match(worker,/const CACHE='fg-suite-production-v1-'\+BUILD/);assert.doesNotMatch(worker,/physical|fixtures\/|compatibility\//);write('sw.js',worker);
 const files={};for(const f of fs.readdirSync(output,{recursive:true}).sort())if(fs.statSync(path.join(output,f)).isFile())files[f]=hash(fs.readFileSync(path.join(output,f)));
 write('asset-manifest.json',JSON.stringify({commit,built,sourceCommit:source,files},null,2));
@@ -85,7 +87,8 @@ for(const f of ['index.html','inventory/index.html','order/index.html','prep/ind
 const home=read('index.html');
 assert.match(home,/<article class="actions"><a class="secondary" href="migration\/">Bring over your data<\/a><a class="secondary" href="settings\/">Build diagnostics<\/a><\/article>/);
 assert.ok(home.indexOf('class="actions"')>home.indexOf('Open Prep'));
-for(const f of Object.keys(files).filter(x=>x.endsWith('.png')))assert.equal(files[f],manifest.files[f],f+' exact branded artwork');
+for(const f of Object.keys(files).filter(x=>x.endsWith('.png')))assert.equal(files[f],manifest.files[f.replace('-production-','-test-')],f+' exact branded artwork');
+assert.equal(files['favicon.ico'],manifest.files['favicon.ico']);
 assert.equal(files['shared/suite.css'],manifest.files['shared/suite.css'],'Certified scroll-stability CSS remains intact');
 console.log('Stamped and verified '+Object.keys(files).length+' production assets from '+source);
 

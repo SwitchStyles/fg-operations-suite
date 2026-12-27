@@ -67,8 +67,8 @@ try {
    }
  }
  await checkHubIcons();
- assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'./icon-180.png');
- assert.equal(await p.locator('link[rel=icon]').getAttribute('href'),'./icon-192.png');
+ assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'./hub-production-touch-r1.png');
+ assert.equal(await p.locator('link[rel=icon][type="image/png"]').getAttribute('href'),'./hub-production-favicon-r1.png');
  for(const [route,label] of [['migration/','Bring over your data'],['settings/','Build diagnostics']]){
    const link=p.locator('.apps .actions').getByRole('link',{name:label,exact:true});
    assert.equal(await link.count(),1);
@@ -87,7 +87,7 @@ try {
    await checkNav(tab);
    const navBox=await p.locator('.suite-nav').boundingBox(),headingBox=await p.getByRole('heading',{name:heading,level:1}).boundingBox();
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
-   const id=tab.toLowerCase(),icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
+   const id=tab.toLowerCase();assert.equal(await p.locator('link[rel=icon][type="image/png"]').getAttribute('href'),'../'+id+'-hub-production-favicon-r1.png');assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'../hub-production-touch-r1.png');const icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
    assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':'2.0.1');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
