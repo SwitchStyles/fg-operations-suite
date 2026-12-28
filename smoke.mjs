@@ -79,7 +79,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.6');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.7');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -89,7 +89,7 @@ try {
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase();assert.equal(await p.locator('link[rel=icon][type="image/png"]').getAttribute('href'),'../'+id+'-hub-production-favicon-r1.png');assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'../hub-production-touch-r1.png');const icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
-   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':'2.0.1');
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':tab==='Inventory'?'2.1.0':'2.0.1');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
    assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
@@ -104,6 +104,27 @@ try {
    await p.reload();await p.waitForFunction(()=>window.suiteModuleReady===true);
    assert.equal(await p.locator('#themeToggle').getAttribute('aria-label'),appearance);
    try{await c.setOffline(true);await p.waitForFunction(()=>document.getElementById('network').textContent==='Offline')}finally{await c.setOffline(false)}
+   if(tab==='Inventory'){
+     // Production identity and certified logic, including default calibration.
+     await p.locator('#weight').fill('23.9');await expect(p.locator('#result')).toHaveText('252 EA');
+     await p.locator('#addContainer').click();await expect(p.locator('#weight')).toHaveValue('');await expect(p.locator('#result')).toHaveText('252 EA');
+     await p.locator('#weight').fill('20.8');await expect(p.locator('#result')).toHaveText('452 EA');
+     await p.locator('#addContainer').click();await p.locator('#extra').fill('10');await expect(p.locator('#result')).toHaveText('462 EA');
+     await p.evaluate(()=>suiteStorage.flush());
+     const pending=p.waitForEvent('download');await p.locator('#backup').click();const f=await pending;const payload=JSON.parse(await fs.readFile(await f.path(),'utf8'));
+     assert.equal(payload.version,2);assert.equal(payload.format,'fg-inventory-multi-container');
+     await p.reload();await p.waitForFunction(()=>window.suiteModuleReady);await expect(p.locator('#result')).toHaveText('462 EA');
+   }
+   if(tab==='Order'){
+     // Replay the deterministic TEST regression against the final production site.
+     await p.evaluate(async()=>{state.order='2026-12-15';state.counts=Object.fromEntries(state.products.map(([n])=>[n,{0:'0'}]));state.final={'Hamburger Buns':'1','Hot Dog Buns':'1'};for(const d of range(state.order,schedule().e))state.forecasts[d]={sales:'10000'};save();await suiteStorage.flush();go('Summary');const durable=suiteStorage.durable.bind(suiteStorage);suiteStorage.durable=async(...args)=>{await new Promise(resolve=>{window.releaseOrderSave=resolve});return durable(...args)}});
+     await p.getByRole('button',{name:'Save completed order',exact:true}).click();
+     await p.waitForFunction(()=>typeof window.releaseOrderSave==='function');await p.getByRole('button',{name:'Order History',exact:true}).click();
+     await expect(p.getByText('Save a completed order from Summary to see it here.')).toBeVisible();
+     await p.evaluate(()=>window.releaseOrderSave());await expect(p.getByRole('button',{name:'View order',exact:true})).toBeVisible();
+     await p.getByRole('button',{name:'View order',exact:true}).click();await expect(p.locator('.recordDetail')).toBeVisible();
+     await p.evaluate(()=>suiteStorage.flush());assert.equal(await p.evaluate(()=>JSON.parse(suiteStorage.getItem('fg-order-v1')).history.length),1);
+   }
    if(tab==='Prep'){
      const closed='2030-01-11',store='SIMULATED STORE ALPHA';
      const missing=text=>text.split(/\r?\n/).filter(l=>!l.startsWith('"'+closed+'"')).join('\r\n');
@@ -143,7 +164,8 @@ try {
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.waitForFunction(()=>window.suiteModuleReady===true);
    await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
+   if(tab==='Inventory')await expect(p.locator('#result')).toHaveText('462 EA');
    await p.getByRole('link',{name:'Operations Hub',exact:true}).click();
  }
- console.log(engine+': production smoke passed — four-icon navigation and Home-only utilities, exact artwork, responsive headers, isolated install, theme persistence, morning/afternoon mode and offline handoff');
+ console.log(engine+': production smoke passed — four-icon navigation and Home-only utilities, exact artwork, responsive headers, isolated install, theme persistence, multi-container totals and backups, delayed Order History, morning/afternoon mode and offline handoff');
 } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}

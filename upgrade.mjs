@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 const [oldArg,newArg,fixturesArg,engine]=process.argv.slice(2);
 const prior=path.resolve(oldArg),candidate=path.resolve(newArg),fixtures=path.resolve(fixturesArg);
 const {csv}=await import(pathToFileURL(path.resolve(fixtures,'../../upstream/prep/tests/afternoon-fixtures.mjs')).href);
-const previousCommit='f9bfb111ae67db6407eda8c31a903b95b561561f';
+const previousCommit='d54d48082daf7a346bcef4d93f7aaf7b88919c72';
 async function verified(dir){
  const m=JSON.parse(await fs.readFile(dir+'/asset-manifest.json','utf8'));
  for(const [f,h] of Object.entries(m.files))assert.equal(createHash('sha256').update(await fs.readFile(path.join(dir,f))).digest('hex'),h,f);
@@ -20,26 +20,33 @@ async function verified(dir){
  assert.equal(v.commit,m.commit);assert.equal(v.environment,'PRODUCTION');return v;
 }
 const old=await verified(prior),next=await verified(candidate);
-assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.6');assert.equal(next.suiteVersion,'1.0.6');
-assert.equal(old.sourceCommit,'689bf044f452fd05ab1366d2f2bda0e7b3125337');assert.equal(next.sourceCommit,'14ef340e0508002b79607971fb08e196fd1e2b27');
-assert.deepEqual(old.modules,next.modules);
+assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.6');assert.equal(next.suiteVersion,'1.0.7');
+assert.equal(old.sourceCommit,'14ef340e0508002b79607971fb08e196fd1e2b27');assert.equal(next.sourceCommit,'d34802dee0d6c1fa2d6464582f300043822b29b3');
+assert.equal(old.storageSchema,next.storageSchema);assert.equal(next.storageSchema,1);
+assert.equal(old.modules.inventory.version,'2.0.1');assert.equal(next.modules.inventory.version,'2.1.0');assert.equal(next.modules.inventory.commit,'3e7f08630fec633edaa2956d1dc941ffadcf7580');
+assert.deepEqual(old.modules.order,next.modules.order);assert.deepEqual(old.modules.prep,next.modules.prep);
 const oldManifest=JSON.parse(await fs.readFile(prior+'/manifest.json','utf8')),newManifest=JSON.parse(await fs.readFile(candidate+'/manifest.json','utf8'));
 const {icons:oldIcons,...oldIdentity}=oldManifest,{icons:newIcons,...newIdentity}=newManifest;
 assert.deepEqual(oldIdentity,newIdentity);
 assert.deepEqual(newIcons,oldIcons);
 const before=JSON.parse(await fs.readFile(prior+'/asset-manifest.json','utf8')),after=JSON.parse(await fs.readFile(candidate+'/asset-manifest.json','utf8'));
-const added=['apple-touch-icon.png','favicon.ico','hub-production-favicon-r1.png','hub-production-touch-r1.png','inventory-hub-production-favicon-r1.png','order-hub-production-favicon-r1.png','prep-hub-production-favicon-r1.png'];
-assert.deepEqual(Object.keys(after.files).sort(),[...Object.keys(before.files),...added].sort());
-for(const [alias,original] of [['apple-touch-icon.png','icon-180.png'],['hub-production-touch-r1.png','icon-180.png'],['hub-production-favicon-r1.png','icon-192.png'],...['inventory','order','prep'].map(id=>[id+'-hub-production-favicon-r1.png',id+'/icon-192.png'])])assert.equal(after.files[alias],before.files[original],alias);
+// The previous icon-isolation build already contains all aliases. Keep the
+// complete install identity and artwork, and reject ANY unreviewed asset change.
+assert.deepEqual(Object.keys(after.files).sort(),Object.keys(before.files).sort());
 const artwork=['icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png'];
-for(const f of artwork){assert.equal(after.files[f],before.files[f]);assert.match(after.files[f],/^[a-f0-9]{64}$/);}
+for(const f of Object.keys(before.files).filter(x=>/\.(png|ico)$/.test(x)))assert.equal(after.files[f],before.files[f],f+' exact installed artwork');
+const revised=new Set(['index.html','inventory/app.js','inventory/index.html','order/app.js','order/index.html','shared/module-boot.js','sw.js','version.json']);
 for(const f of Object.keys(before.files)){
- if([...artwork,'manifest.json','sw.js','version.json'].includes(f))continue;
- if(f.endsWith('.html')){
-   const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replaceAll('Integrated v'+v.modules.prep.version,'Integrated __PREP_VERSION__').replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g,'');
-   assert.equal(normalize(await fs.readFile(prior+'/'+f,'utf8'),old),normalize(await fs.readFile(candidate+'/'+f,'utf8'),next),f);
- }else assert.equal(after.files[f],before.files[f],f+' unchanged runtime');
+ if(!revised.has(f))assert.equal(after.files[f],before.files[f],f+' unchanged runtime');
 }
+const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replaceAll('Integrated v'+v.modules.inventory.version,'Integrated __INVENTORY_VERSION__');
+for(const f of ['index.html','order/index.html'])assert.equal(normalize(await fs.readFile(prior+'/'+f,'utf8'),old),normalize(await fs.readFile(candidate+'/'+f,'utf8'),next),f+' metadata-only change');
+const oldOrder=await fs.readFile(prior+'/order/app.js','utf8'),newOrder=await fs.readFile(candidate+'/order/app.js','utf8');
+const saved="resetFilters();status.textContent='Saved to Order History.'";
+assert.equal(oldOrder.split(saved).length,2);
+assert.equal(newOrder,oldOrder.replace(saved,saved+";if(tab==='Order History')render()"),'Only the certified Hub Order History refresh may change Order code');
+const oldBoot=await fs.readFile(prior+'/shared/module-boot.js','utf8'),newBoot=await fs.readFile(candidate+'/shared/module-boot.js','utf8');
+assert.equal(newBoot,oldBoot.replace("const url=URL.createObjectURL(new Blob([r.values[key]],{type:'application/json'}));","let payload=r.values[key];if(key==='fg-inventory-v1'){const snapshot=JSON.parse(payload);if(snapshot.entries.some(e=>e.containers?.length))payload=JSON.stringify({...snapshot,version:2,format:'fg-inventory-multi-container'});}const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));").replace('suite-test-pre-import-backup.json','suite-production-pre-import-backup.json'),'Only certified multi-container recovery and production filename may change boot code');
 const scope='/fg-operations-suite/';
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 let live=prior,offline=false;
@@ -129,6 +136,33 @@ try{
  await expect(p.locator('html')).toHaveAttribute('data-suite-theme','dark');
  assert.deepEqual(await p.locator('.suite-nav a').allTextContents(),['Operations Hub','Inventory','Order','Prep']);
  await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventory);
+ // Existing custom tare, counts, history and preferences survive exactly;
+ // exercise accumulating with the preserved custom calibration (9 oz, .07).
+ await expect(p.locator('#result')).toHaveText('102 EA');
+ await p.locator('#addContainer').click();
+ await expect(p.locator('#weight')).toHaveValue('');
+ await expect(p.locator('#result')).toHaveText('102 EA');
+ await p.locator('#weight').fill('23');
+ await expect(p.locator('#result')).toHaveText('302 EA');
+ await p.locator('#addContainer').click();
+ await p.locator('#extra').fill('10');
+ await expect(p.locator('#result')).toHaveText('310 EA');
+ await flush();const inventoryMulti=await data('fg-inventory-v1');
+ assert.equal(inventoryMulti.entries[0].tare,inventory.entries[0].tare);
+ assert.equal(inventoryMulti.entries[0].factor,inventory.entries[0].factor);
+ assert.deepEqual(inventoryMulti.history,inventory.history);
+ const capture=async selector=>{const pending=p.waitForEvent('download');await p.locator(selector).click();const f=await pending;return {name:f.suggestedFilename(),data:JSON.parse(await fs.readFile(await f.path(),'utf8'))}};
+ const multiBackup=await capture('#backup');
+ assert.equal(multiBackup.data.version,2);assert.equal(multiBackup.data.format,'fg-inventory-multi-container');
+ await p.locator('#file').setInputFiles(await syntheticFile('inventory'));
+ await expect(p.locator('#notice')).toHaveText('Backup restored.');await expect(p.locator('#result')).toHaveText('102 EA');
+ const recovery=await capture('button:text-is("Download pre-import snapshot")');
+ assert.equal(recovery.name,'suite-production-pre-import-backup.json');assert.deepEqual(recovery.data,multiBackup.data);
+ await p.locator('#file').setInputFiles({name:recovery.name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(recovery.data))});
+ await expect(p.locator('#notice')).toHaveText('Backup restored.');
+ await expect(p.locator('#result')).toHaveText('310 EA');await flush();
+ assert.deepEqual(await data('fg-inventory-v1'),inventoryMulti);
+
  await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
  await open('prep/');await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
  assert.deepEqual(await backup('#af-backup'),afternoon);
@@ -144,8 +178,8 @@ try{
  offline=true;
  assert.equal((await p.request.get(base+'version.json')).status(),503);
  for(const file of artwork)assert.equal(await cachedHash(file),after.files[file],file+' offline');
- await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventory);
+ await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventoryMulti);await expect(p.locator('#result')).toHaveText('310 EA');
  await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
  await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(Object.keys(morning.data.days).sort()[0]);await p.locator('#print').click();await expect(p.locator('#report-preview svg')).toBeVisible();await p.locator('#report-close').click();await bottom('Daily');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
- console.log(engine+': actual v1.0.6 → icon-isolated v1.0.6 controlled update passed; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
+ console.log(engine+': actual v1.0.6 → v1.0.7 controlled update passed; multi-container backup/recovery and offline totals verified; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
