@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-const source='14ef340e0508002b79607971fb08e196fd1e2b27';
+const source='d34802dee0d6c1fa2d6464582f300043822b29b3';
 const pins=JSON.parse(fs.readFileSync(new URL('./production-pins.json',import.meta.url)));
 const [input,output,commit]=process.argv.slice(2);
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -12,7 +12,7 @@ assert.equal(manifest.commit,source);
 for(const [f,h] of Object.entries(manifest.files))assert.equal(hash(fs.readFileSync(path.join(input,f))),h,f);
 const v=JSON.parse(fs.readFileSync(path.join(input,'version.json')));
 assert.equal(v.environment,'TEST');assert.equal(v.commit,source);
-assert.equal(v.suiteVersion,'1.0.6');
+assert.equal(v.suiteVersion,'1.0.7');
 for(const [n,pin] of Object.entries(pins)){
  assert.equal(v.modules[n].version,pin.version);assert.equal(v.modules[n].commit,pin.commit);assert.deepEqual(v.modules[n].files,pin.files);
 }
@@ -40,7 +40,7 @@ for(const f of Object.keys(manifest.files).filter(f=>!blocked(f))){
 }
 let html=read('index.html').replace(/<article data-module="compatibility"[^]*?<\/article>/,'');
 write('index.html',html);
-edit('index.html','v1.0.6 TEST · Revision 1','v1.0.6 · Production');
+edit('index.html','v1.0.7 TEST · Revision 1','v1.0.7 · Production');
 edit('index.html','Use synthetic data only. Your standalone calculator apps are unchanged.','Inventory, Order and Prep in one app. Data stays on this device.');
 edit('index.html','Synthetic backup migration','Bring over your data');
 const migrationNav=read('migration/index.html').match(/<div class="suite-nav"[^]*?<\/div>/)[0];
@@ -49,6 +49,8 @@ let settings=read('settings/index.html').replace('<p>TEST · Synthetic data only
 assert.ok(!settings.includes('physical-update')&&!settings.includes('developer-mode'));write('settings/index.html',settings);
 const pwa=read('shared/pwa.js'); const lo=pwa.indexOf("  const physical=document.getElementById('physical-update');"),hi=pwa.indexOf('  button.onclick=',lo);assert.ok(lo>=0&&hi>lo);
 write('shared/pwa.js',(pwa.slice(0,lo)+pwa.slice(hi)).replaceAll('verified TEST update','verified update').replaceAll('Verified TEST update','Verified update').replaceAll('the TEST update','the update'));
+// The recovery download belongs to this production Hub, never TEST. Payload is unchanged.
+edit('shared/module-boot.js','suite-test-pre-import-backup.json','suite-production-pre-import-backup.json');
 edit('prep/app.mjs',"PREP_ENVIRONMENT='TEST'","PREP_ENVIRONMENT='PRODUCTION'");
 edit('prep/app.mjs','Suite TEST field trial simulation: use synthetic data only. Never use this workspace for operational prep.','Manager field trial: verify quantities against actual usage and store procedures before acting.');
 edit('prep/app.mjs','Only Prep TEST data will change.','Only Prep data in this Hub will change.');
@@ -59,7 +61,7 @@ assert.ok(read('prep/app.mjs').includes("esc(build.sourceCommit??'development')"
 const reg=JSON.parse(fs.readFileSync(path.join(input,'application-registry.json')));
 reg.applications=reg.applications.filter(m=>m.id!=='compatibility');write('application-registry.json',JSON.stringify(reg,null,2));
 delete v.modules.compatibility;
-write('version.json',JSON.stringify({...v,suiteVersion:'1.0.6',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
+write('version.json',JSON.stringify({...v,suiteVersion:'1.0.7',commit,sha:commit,built,environment:'PRODUCTION',sourceCommit:source,phase:'production',modules:v.modules},null,2));
 const sw=fs.readFileSync(path.join(input,'sw.js'),'utf8');
 let worker=sw.replace(source,commit).replace(/^const physical=.*\n/m,'').replace("const CACHE='fg-suite-test-v1-'+BUILD+(physical?'-physical2':'');","const CACHE='fg-suite-production-v1-'+BUILD;").replace(/^const assets=(\[.*\]);$/m,(_,s)=>'const assets='+JSON.stringify(JSON.parse(s).filter(x=>!blocked(x)).map(iconName))+';');
 assert.match(worker,/const CACHE='fg-suite-production-v1-'\+BUILD/);assert.doesNotMatch(worker,/physical|fixtures\/|compatibility\//);write('sw.js',worker);

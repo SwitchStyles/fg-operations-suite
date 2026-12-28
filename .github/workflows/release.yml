@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 14ef340e0508002b79607971fb08e196fd1e2b27
+  SOURCE: d34802dee0d6c1fa2d6464582f300043822b29b3
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -99,18 +99,18 @@ jobs:
           node integration/build.mjs && node scripts/fixtures.mjs
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
-            node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs | tee suite-node.log
-            grep -Fx '# tests 200' suite-node.log
-            grep -Fx '# pass 200' suite-node.log
+            node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs tests/upstream-detection.test.mjs | tee suite-node.log
+            grep -Fx '# tests 252' suite-node.log
+            grep -Fx '# pass 252' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 114
+          node scripts/check-count.mjs browser-results.json 117
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
-          ref: 9eda087072348dae97cc00c0d18956faf7ea7ab7
+          ref: 3e7f08630fec633edaa2956d1dc941ffadcf7580
           path: pins/inventory
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -181,7 +181,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
-          ref: 9eda087072348dae97cc00c0d18956faf7ea7ab7
+          ref: 3e7f08630fec633edaa2956d1dc941ffadcf7580
           path: pins/inventory
           persist-credentials: false
       - uses: actions/checkout@v4
