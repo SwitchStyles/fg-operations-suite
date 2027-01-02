@@ -14,7 +14,7 @@ for(let attempt=0;attempt<24;attempt++){
    const r=await fetch(base+f+'?verify='+commit,{cache:'no-store',signal:AbortSignal.timeout(15000)});
    assert.ok(r.ok,f+' HTTP '+r.status);assert.equal(hash(Buffer.from(await r.arrayBuffer())),h,f);
  }));
- const v=JSON.parse(readFileSync(basedir+'/version.json'));assert.equal(v.environment,'PRODUCTION');assert.equal(v.commit,commit);assert.equal(v.suiteVersion,'1.0.7');assert.equal(v.sourceCommit,'d34802dee0d6c1fa2d6464582f300043822b29b3');assert.equal(v.storageSchema,1);const pins=JSON.parse(readFileSync(new URL('./production-pins.json',import.meta.url)));assert.deepEqual(v.modules,pins);
+ const v=JSON.parse(readFileSync(basedir+'/version.json'));assert.equal(v.environment,'PRODUCTION');assert.equal(v.commit,commit);assert.equal(v.suiteVersion,'1.0.8');assert.equal(v.sourceCommit,'ba56a54134cd2ffc1228bef2e0a9d2a9632616b3');assert.equal(v.storageSchema,1);const pins=JSON.parse(readFileSync(new URL('./production-pins.json',import.meta.url)));assert.deepEqual(v.modules,pins);
  console.log('Verified '+Object.keys(paths).length+' live URLs for production build '+commit+'; Inventory '+v.modules.inventory.version+'; Order '+v.modules.order.version+'; Prep '+v.modules.prep.version);process.exit(0);
  }catch(e){if(attempt===23)throw e;console.log('Waiting for Pages: '+e.message);await new Promise(r=>setTimeout(r,5000));}
 }

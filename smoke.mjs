@@ -79,7 +79,7 @@ try {
  }
  
  assert.equal(await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(location.pathname);return new URL(r.scope).pathname}),scope);
- const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.7');
+ const response=await p.request.get(base+'version.json');const v=await response.json();assert.equal(v.environment,'PRODUCTION');assert.equal(v.suiteVersion,'1.0.8');
  for(const [tab,heading] of [['Inventory',/^Inventory Calculator$/],['Order',/Order Calculator/],['Prep',/Prep Calculator/]]){
    await p.getByRole('link',{name:'Open '+tab,exact:true}).click();
    await p.getByRole('heading',{name:heading,level:1}).waitFor();
@@ -89,7 +89,7 @@ try {
    assert.ok(navBox.y+navBox.height<=headingBox.y+1,tab+' navigation above header');
    const id=tab.toLowerCase();assert.equal(await p.locator('link[rel=icon][type="image/png"]').getAttribute('href'),'../'+id+'-hub-production-favicon-r1.png');assert.equal(await p.locator('link[rel=apple-touch-icon]').getAttribute('href'),'../hub-production-touch-r1.png');const icon=p.locator(tab==='Prep'?'.brand img':'.app-mark'),meta=p.locator(tab==='Prep'?'.brand small':'.brand-meta');
    assert.equal(await meta.textContent(),'v'+v.modules[id].version);
-   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':tab==='Inventory'?'2.1.0':'2.0.1');
+   assert.equal(v.modules[id].version,tab==='Prep'?'1.3.1':tab==='Inventory'?'2.1.0':'2.0.2');
    await icon.waitFor();await p.waitForFunction(sel=>{const i=document.querySelector(sel);return i?.complete&&i.naturalWidth===192},tab==='Prep'?'.brand img':'.app-mark');
    const href=await icon.evaluate(i=>i.src);assert.deepEqual(await (await p.request.get(href)).body(),await fs.readFile(path.join(folder,id,'icon-192.png')));
    assert.equal(await p.locator('#network').textContent(),'Online');assert.equal(await p.locator('#network').getAttribute('role'),'status');assert.equal(await p.locator('#network').getAttribute('aria-live'),'polite');
@@ -116,6 +116,24 @@ try {
      await p.reload();await p.waitForFunction(()=>window.suiteModuleReady);await expect(p.locator('#result')).toHaveText('462 EA');
    }
    if(tab==='Order'){
+     // Assert every fresh default and exact partial package row on the assembled production runtime.
+     assert.deepEqual(await p.evaluate(()=>state.products),[
+       ['Hamburger Buns','box',1842,[['Bags',184.2],['Racks',921]],true],
+       ['Hot Dog Buns','box',17161,[['Bags',2860],['Racks',17161]],true],
+       ['Pickles','case',9741,[['Jars',2435.25]],false],
+       ['Potatoes','bag',767,[['Bags',767]],false],
+       ['Bacon','case',4857,[['Cases',4857]],false],
+       ['Ground Beef','case',710,[['Cases',710]],false],
+       ['Hot Dogs','case',35752,[['Cases',35752],['Bags',8938]],false],
+       ['Cheese','case',4689,[['Cases',4689],['Sleeves',1172.25]],false],
+       ['Lettuce','case',16234,[['Cases',16234],['Heads',676]],false],
+       ['Jalapeños','case',15939,[['Cases',15939]],false],
+       ['Green Peppers','case',22852,[['Cases',22852]],false],
+       ['Mushrooms','case',15308,[['Cases',15308],['Bags',3827]],false],
+       ['Onions','bag',14872,[['Bags',14872]],false],
+       ['Tomatoes','case',7981,[['Cases',7981]],false]
+     ]);
+     assert.equal(await p.evaluate(()=>state.yieldRevision),1);
      // Replay the deterministic TEST regression against the final production site.
      await p.evaluate(async()=>{state.order='2026-12-15';state.counts=Object.fromEntries(state.products.map(([n])=>[n,{0:'0'}]));state.final={'Hamburger Buns':'1','Hot Dog Buns':'1'};for(const d of range(state.order,schedule().e))state.forecasts[d]={sales:'10000'};save();await suiteStorage.flush();go('Summary');const durable=suiteStorage.durable.bind(suiteStorage);suiteStorage.durable=async(...args)=>{await new Promise(resolve=>{window.releaseOrderSave=resolve});return durable(...args)}});
      await p.getByRole('button',{name:'Save completed order',exact:true}).click();

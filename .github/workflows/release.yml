@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: d34802dee0d6c1fa2d6464582f300043822b29b3
+  SOURCE: ba56a54134cd2ffc1228bef2e0a9d2a9632616b3
 jobs:
   reference:
     runs-on: ubuntu-24.04
@@ -31,8 +31,22 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}
+      - run: |
+          for attempt in 1 2 3; do
+            if timeout --kill-after=15s 240s npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}; then exit 0; fi
+            echo "Browser dependency installation attempt $attempt failed; retrying on the same runner"
+            sleep 5
+          done
+          exit 1
       - run: bash scripts/reference.sh ${{ matrix.module }} "${{ matrix.browser }}"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: reference-results-${{ matrix.module }}-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: |
+            upstream/${{ matrix.module }}/browser-results.json
+            upstream/${{ matrix.module }}/browser-*.json
+            upstream/${{ matrix.module }}/node.log
   mapped:
     runs-on: ubuntu-24.04
     strategy:
@@ -60,15 +74,25 @@ jobs:
       - working-directory: certified
         run: npm ci --no-audit --no-fund
       - working-directory: certified
-        run: npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}
+        run: |
+          for attempt in 1 2 3; do
+            if timeout --kill-after=15s 240s npx playwright install --with-deps ${{ matrix.browser || 'chromium firefox webkit' }}; then exit 0; fi
+            echo "Browser dependency installation attempt $attempt failed; retrying on the same runner"
+            sleep 5
+          done
+          exit 1
       - working-directory: certified
         run: bash scripts/mapped.sh ${{ matrix.module }} "${{ matrix.browser }}"
       - uses: actions/upload-artifact@v6
-        if: failure()
+        if: always()
         with:
-          name: mapped-diagnostics-${{ matrix.module }}-${{ matrix.browser }}-${{ github.run_attempt }}
+          name: mapped-results-${{ matrix.module }}-${{ matrix.browser }}-${{ github.run_attempt }}
           include-hidden-files: true
-          path: certified/.integrated/${{ matrix.module }}/test-results/
+          path: |
+            certified/.integrated/${{ matrix.module }}/browser-results.json
+            certified/.integrated/${{ matrix.module }}/browser-*.json
+            certified/.integrated/${{ matrix.module }}/node.log
+            certified/.integrated/${{ matrix.module }}/test-results/
   production:
     runs-on: ubuntu-24.04
     permissions:
@@ -95,18 +119,32 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE"
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps ${{ matrix.browser }}
+          installed=false
+          for attempt in 1 2 3; do
+            if timeout --kill-after=15s 240s npx playwright install --with-deps ${{ matrix.browser }}; then installed=true; break; fi
+            echo "Browser dependency installation attempt $attempt failed; retrying on the same runner"
+            sleep 5
+          done
+          test "$installed" = true
           node integration/build.mjs && node scripts/fixtures.mjs
           if [ "${{ matrix.browser }}" = chromium ]; then
             set -o pipefail
             node --test --test-concurrency=1 --test-reporter=tap tests/feasibility.test.mjs tests/architecture.test.mjs tests/prep-integration.test.mjs tests/dashboard-icons.test.mjs tests/navigation-layout.test.mjs tests/upstream-detection.test.mjs | tee suite-node.log
-            grep -Fx '# tests 252' suite-node.log
-            grep -Fx '# pass 252' suite-node.log
+            grep -Fx '# tests 253' suite-node.log
+            grep -Fx '# pass 253' suite-node.log
             grep -Fx '# fail 0' suite-node.log
             grep -Fx '# skipped 0' suite-node.log
           fi
           npm run test:browser -- --project=${{ matrix.browser }}
-          node scripts/check-count.mjs browser-results.json 117
+          node scripts/check-count.mjs browser-results.json 118
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hub-regression-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: |
+            certified/browser-results.json
+            certified/suite-node.log
+            certified/test-results/
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-inventory
@@ -116,7 +154,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-order
-          ref: c6dd9b06c374113debd1084ca8738f0c81c10548
+          ref: 34ae69fbec18405dc39015e11e766d96f319d664
           path: pins/order
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -135,7 +173,7 @@ jobs:
           cp smoke.mjs certified/production-smoke.mjs
           cp upgrade.mjs certified/production-upgrade.mjs
           node certified/production-smoke.mjs site ${{ matrix.browser }} pins/prep
-          node certified/production-upgrade.mjs previous-site site certified/public/fixtures ${{ matrix.browser }}
+          node certified/production-upgrade.mjs previous-site site certified/public/fixtures ${{ matrix.browser }} fixtures/order-v201.json
   certify:
     name: Hub Production gate
     if: always()
@@ -187,7 +225,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SwitchStyles/five-guys-order
-          ref: c6dd9b06c374113debd1084ca8738f0c81c10548
+          ref: 34ae69fbec18405dc39015e11e766d96f319d664
           path: pins/order
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -219,3 +257,7 @@ jobs:
         with:
           artifact_name: hub-production-${{ github.run_id }}-${{ github.run_attempt }}
       - run: node verify.mjs site
+      - uses: actions/upload-artifact@v6
+        with:
+          name: verified-production-assets
+          path: site/asset-manifest.json
