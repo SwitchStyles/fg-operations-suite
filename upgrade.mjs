@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 const [oldArg,newArg,fixturesArg,engine]=process.argv.slice(2);
 const prior=path.resolve(oldArg),candidate=path.resolve(newArg),fixtures=path.resolve(fixturesArg);
 const {csv}=await import(pathToFileURL(path.resolve(fixtures,'../../upstream/prep/tests/afternoon-fixtures.mjs')).href);
-const previousCommit='d54d48082daf7a346bcef4d93f7aaf7b88919c72';
+const previousCommit='3ba2a48914abb38d89faf00c66e925feef2a7848';
 async function verified(dir){
  const m=JSON.parse(await fs.readFile(dir+'/asset-manifest.json','utf8'));
  for(const [f,h] of Object.entries(m.files))assert.equal(createHash('sha256').update(await fs.readFile(path.join(dir,f))).digest('hex'),h,f);
@@ -20,11 +20,13 @@ async function verified(dir){
  assert.equal(v.commit,m.commit);assert.equal(v.environment,'PRODUCTION');return v;
 }
 const old=await verified(prior),next=await verified(candidate);
-assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.6');assert.equal(next.suiteVersion,'1.0.7');
-assert.equal(old.sourceCommit,'14ef340e0508002b79607971fb08e196fd1e2b27');assert.equal(next.sourceCommit,'d34802dee0d6c1fa2d6464582f300043822b29b3');
+assert.equal(old.commit,previousCommit);assert.equal(old.suiteVersion,'1.0.7');assert.equal(next.suiteVersion,'1.0.8');
+assert.equal(old.sourceCommit,'d34802dee0d6c1fa2d6464582f300043822b29b3');assert.equal(next.sourceCommit,'ba56a54134cd2ffc1228bef2e0a9d2a9632616b3');
 assert.equal(old.storageSchema,next.storageSchema);assert.equal(next.storageSchema,1);
-assert.equal(old.modules.inventory.version,'2.0.1');assert.equal(next.modules.inventory.version,'2.1.0');assert.equal(next.modules.inventory.commit,'3e7f08630fec633edaa2956d1dc941ffadcf7580');
-assert.deepEqual(old.modules.order,next.modules.order);assert.deepEqual(old.modules.prep,next.modules.prep);
+assert.equal(old.modules.inventory.version,'2.1.0');assert.deepEqual(old.modules.inventory,next.modules.inventory);
+assert.equal(old.modules.order.version,'2.0.1');assert.equal(next.modules.order.version,'2.0.2');
+assert.equal(old.modules.order.commit,'c6dd9b06c374113debd1084ca8738f0c81c10548');assert.equal(next.modules.order.commit,'34ae69fbec18405dc39015e11e766d96f319d664');
+assert.deepEqual(old.modules.prep,next.modules.prep);
 const oldManifest=JSON.parse(await fs.readFile(prior+'/manifest.json','utf8')),newManifest=JSON.parse(await fs.readFile(candidate+'/manifest.json','utf8'));
 const {icons:oldIcons,...oldIdentity}=oldManifest,{icons:newIcons,...newIdentity}=newManifest;
 assert.deepEqual(oldIdentity,newIdentity);
@@ -35,18 +37,38 @@ const before=JSON.parse(await fs.readFile(prior+'/asset-manifest.json','utf8')),
 assert.deepEqual(Object.keys(after.files).sort(),Object.keys(before.files).sort());
 const artwork=['icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png'];
 for(const f of Object.keys(before.files).filter(x=>/\.(png|ico)$/.test(x)))assert.equal(after.files[f],before.files[f],f+' exact installed artwork');
-const revised=new Set(['index.html','inventory/app.js','inventory/index.html','order/app.js','order/index.html','shared/module-boot.js','sw.js','version.json']);
-for(const f of Object.keys(before.files)){
- if(!revised.has(f))assert.equal(after.files[f],before.files[f],f+' unchanged runtime');
+// Only the six audited asset changes may differ; all other runtime bytes are identical.
+const revised=new Set(['index.html','inventory/index.html','order/app.js','order/index.html','sw.js','version.json']);
+assert.deepEqual(Object.keys(before.files).filter(f=>before.files[f]!==after.files[f]).sort(),[...revised].sort());
+for(const f of Object.keys(before.files))if(!revised.has(f))assert.equal(after.files[f],before.files[f],f+' unchanged runtime');
+const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replaceAll('v'+v.modules.order.version+'</small>','__ORDER__</small>').replaceAll('Version '+v.modules.order.version+' · Suite storage','Version __ORDER__ · Suite storage');
+// The certified Order source moves its existing PNG favicon link earlier in the head.
+const favicon='<link rel="icon" type="image/png" sizes="192x192" href="../order-hub-production-favicon-r1.png">';
+for(const f of ['index.html','inventory/index.html','order/index.html']){
+ let a=normalize(await fs.readFile(prior+'/'+f,'utf8'),old),b=normalize(await fs.readFile(candidate+'/'+f,'utf8'),next);
+ if(f==='order/index.html'){assert.equal(a.split(favicon).length,2);assert.equal(b.split(favicon).length,2);a=a.replace(favicon,'');b=b.replace(favicon,'');}
+ assert.equal(a,b,f+' metadata-only change');
 }
-const normalize=(s,v)=>s.replaceAll(v.commit,'__COMMIT__').replaceAll(v.built,'__BUILT__').replaceAll('v'+v.suiteVersion+' · Production','__VERSION__').replaceAll('Integrated v'+v.modules.inventory.version,'Integrated __INVENTORY_VERSION__');
-for(const f of ['index.html','order/index.html'])assert.equal(normalize(await fs.readFile(prior+'/'+f,'utf8'),old),normalize(await fs.readFile(candidate+'/'+f,'utf8'),next),f+' metadata-only change');
 const oldOrder=await fs.readFile(prior+'/order/app.js','utf8'),newOrder=await fs.readFile(candidate+'/order/app.js','utf8');
-const saved="resetFilters();status.textContent='Saved to Order History.'";
-assert.equal(oldOrder.split(saved).length,2);
-assert.equal(newOrder,oldOrder.replace(saved,saved+";if(tab==='Order History')render()"),'Only the certified Hub Order History refresh may change Order code');
-const oldBoot=await fs.readFile(prior+'/shared/module-boot.js','utf8'),newBoot=await fs.readFile(candidate+'/shared/module-boot.js','utf8');
-assert.equal(newBoot,oldBoot.replace("const url=URL.createObjectURL(new Blob([r.values[key]],{type:'application/json'}));","let payload=r.values[key];if(key==='fg-inventory-v1'){const snapshot=JSON.parse(payload);if(snapshot.entries.some(e=>e.containers?.length))payload=JSON.stringify({...snapshot,version:2,format:'fg-inventory-multi-container'});}const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));").replace('suite-test-pre-import-backup.json','suite-production-pre-import-backup.json'),'Only certified multi-container recovery and production filename may change boot code');
+assert.equal(newOrder,await fs.readFile(path.resolve(fixtures,'../order/app.js'),'utf8'),'Production Order logic must be byte-identical to certified TEST');
+const legacyDefaults=JSON.parse(oldOrder.match(/^const defaults=(.*);$/m)[1]),newDefaults=JSON.parse(newOrder.match(/^const defaults=(.*);$/m)[1]);
+const phase1Rows={
+ 'Hamburger Buns':['Hamburger Buns','box',1842,[['Bags',184.2],['Racks',921]],true],
+ 'Pickles':['Pickles','case',9741,[['Jars',2435.25]],false],
+ 'Potatoes':['Potatoes','bag',767,[['Bags',767]],false],
+ 'Ground Beef':['Ground Beef','case',710,[['Cases',710]],false],
+ 'Cheese':['Cheese','case',4689,[['Cases',4689],['Sleeves',1172.25]],false],
+ 'Tomatoes':['Tomatoes','case',7981,[['Cases',7981]],false]
+};
+assert.deepEqual(newDefaults,legacyDefaults.map(row=>phase1Rows[row[0]]??row),'Only six default rows change, with exact partial package conversions');
+const migration=newOrder.match(/\/\/ Phase 1: update only complete,[^]*?active\.yieldRevision=1;\n}\n/)[0];
+assert.deepEqual(JSON.parse(migration.match(/^const phase1LegacyRows=(.*);$/m)[1]),legacyDefaults.filter(row=>Object.hasOwn(phase1Rows,row[0])));
+const reverted=newOrder.replace(/^const defaults=.*;$/m,oldOrder.match(/^const defaults=.*;$/m)[0]).replace(migration,'').replace('migratePhase1Yields(state);\n','')
+ .replace('Phase 1 defaults use verified sales coverage estimates. Custom product yields remain independently editable.','Yields are independently editable to preserve the verified sheet values.')
+ .replace('Restore current default yields and product order?','Restore original yields and product order?')
+ .replace("'calendarOverrides','yieldRevision'","'calendarOverrides'")
+ .replace("    // Backups intentionally restore their exact active yields rather than rerunning migration.\n    check(v.yieldRevision===undefined||v.yieldRevision===1);\n    v.yieldRevision=1;\n",'');
+assert.equal(reverted,oldOrder,'Only the approved Phase 1 migration, defaults, settings and backup acceptance change Order runtime');
 const scope='/fg-operations-suite/';
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 let live=prior,offline=false;
@@ -93,9 +115,23 @@ try{
  assert.equal(inventory.entries[0].tare,9);
  await open('order/');
  await p.evaluate(()=>go('Settings'));
- await p.locator('#restore').setInputFiles(await syntheticFile('order'));
+ const priorOrder=JSON.parse(await fs.readFile(path.resolve(process.argv[6]),'utf8'));
+ assert.equal(priorOrder.products.find(r=>r[0]==='Ground Beef')[2],700);
+ assert.equal(priorOrder.yieldRevision,undefined);assert.equal(priorOrder.history.length,1);
+ await p.locator('#restore').setInputFiles({name:'order-v201.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(priorOrder))});
  await expect.poll(async()=>{await flush();return (await data('fg-order-v1')).products[5][2]}).toBe(700);
+ // Persist a custom product order using old production. Retain old archived snapshots.
+ await p.evaluate(async()=>{state.products.reverse();state.safety.overrides={'Ground Beef':{mode:'fixed',value:3}};save();await suiteStorage.flush()});
  const order=await data('fg-order-v1');
+ assert.equal(order.yieldRevision,undefined);
+ assert.equal(order.products.find(r=>r[0]==='Ground Beef')[2],700);
+ assert.equal(order.products.find(r=>r[0]==='Hamburger Buns')[2],1868);
+ assert.deepEqual(order.history,priorOrder.history);
+ const migratedOrder={...order,yieldRevision:1,products:order.products.map(row=>{
+  const legacy=legacyDefaults.find(r=>r[0]===row[0]);return Object.hasOwn(phase1Rows,row[0])&&JSON.stringify(row)===JSON.stringify(legacy)?phase1Rows[row[0]]:row;
+ })};
+ assert.equal(migratedOrder.products.find(r=>r[0]==='Ground Beef')[2],700);
+ assert.equal(migratedOrder.products.find(r=>r[0]==='Hamburger Buns')[2],1842);
  await open('prep/');
  await bottom('Settings');
  const morningFile=JSON.parse(await fs.readFile(path.join(fixtures,'prep.json'),'utf8'));
@@ -163,7 +199,9 @@ try{
  await expect(p.locator('#result')).toHaveText('310 EA');await flush();
  assert.deepEqual(await data('fg-inventory-v1'),inventoryMulti);
 
- await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
+ await open('order/');await flush();assert.deepEqual(await data('fg-order-v1'),migratedOrder);
+ assert.deepEqual((await data('fg-order-v1')).history,order.history);
+ assert.deepEqual((await data('fg-order-v1')).safety,order.safety);
  await open('prep/');await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
  assert.deepEqual(await backup('#af-backup'),afternoon);
  await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');
@@ -179,7 +217,9 @@ try{
  assert.equal((await p.request.get(base+'version.json')).status(),503);
  for(const file of artwork)assert.equal(await cachedHash(file),after.files[file],file+' offline');
  await open('inventory/');assert.deepEqual(await data('fg-inventory-v1'),inventoryMulti);await expect(p.locator('#result')).toHaveText('310 EA');
- await open('order/');assert.deepEqual(await data('fg-order-v1'),order);
+ await open('order/');await flush();assert.deepEqual(await data('fg-order-v1'),migratedOrder);
+ assert.deepEqual((await data('fg-order-v1')).history,order.history);
+ assert.deepEqual((await data('fg-order-v1')).safety,order.safety);
  await open('prep/');await expect(p.locator('#carry-beef')).toHaveValue('1.25');await bottom('Week');await expect(p.locator('#week-range-calendar')).toHaveAttribute('aria-pressed','true');await p.locator('#calendar-date').fill(Object.keys(morning.data.days).sort()[0]);await p.locator('#print').click();await expect(p.locator('#report-preview svg')).toBeVisible();await p.locator('#report-close').click();await bottom('Daily');await p.locator('#mode-afternoon').click();await expect(p.locator('#af-workspace-name')).toContainText('SYNTHETIC TESTING WORKSPACE');await expect(p.locator('#af-carry-beef')).toHaveValue('3.5');await p.locator('#af-workspace-switch').click();await expect(p.locator('#af-workspace-name')).toContainText('STORE FIELD TRIAL');await bottom('Daily');await expect(p.locator('#af-carry-beef')).toHaveValue('2.5');
- console.log(engine+': actual v1.0.6 → v1.0.7 controlled update passed; multi-container backup/recovery and offline totals verified; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
+ console.log(engine+': actual v1.0.7 → v1.0.8 controlled update passed; Phase 1 yield migration, exact custom state and history, multi-container backup/recovery and offline totals verified; all module backups, histories, completion, store and demo data, appearance, offline operation and isolation preserved');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
